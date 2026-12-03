@@ -3,8 +3,11 @@ import { copyCurrentFile } from "./commands/copyCurrentFile.js"
 import { copyFilePath } from "./commands/copyFilePath.js"
 import { openGitDiff, type DiffMode } from "./commands/openGitDiff.js"
 import { openDiffSourceFile } from "./commands/openDiffSourceFile.js"
+import { toggleGitExclude } from "./commands/toggleGitExclude.js"
 import { toggleGitFileStaging } from "./commands/toggleGitFileStaging.js"
 import { toggleGitHunkStaging } from "./commands/toggleGitHunkStaging.js"
+import { toggleGitIgnore } from "./commands/toggleGitIgnore.js"
+import { toggleGitSkipWorktree } from "./commands/toggleGitSkipWorktree.js"
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
@@ -12,6 +15,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("quickActions.toggleGitHunkStaging", toggleGitHunkStaging)
   )
   context.subscriptions.push(vscode.commands.registerCommand("quickActions.openDiffSourceFile", openDiffSourceFile))
+  context.subscriptions.push(
+    vscode.commands.registerCommand("quickActions.toggleGitExclude", toggleGitExclude),
+    vscode.commands.registerCommand("quickActions.toggleGitIgnore", toggleGitIgnore),
+    vscode.commands.registerCommand("quickActions.toggleGitSkipWorktree", toggleGitSkipWorktree)
+  )
   context.subscriptions.push(
     vscode.commands.registerCommand("quickActions.copyCurrentFile", async () => {
       try {

@@ -67,6 +67,21 @@
   "contributes": {
     "commands": [
       {
+        "command": "quickActions.toggleGitExclude",
+        "title": "切换当前文件的 .git/info/exclude 规则",
+        "category": "Quick Actions"
+      },
+      {
+        "command": "quickActions.toggleGitIgnore",
+        "title": "切换当前文件的 .gitignore 规则",
+        "category": "Quick Actions"
+      },
+      {
+        "command": "quickActions.toggleGitSkipWorktree",
+        "title": "切换当前文件的 Git skip-worktree",
+        "category": "Quick Actions"
+      },
+      {
         "command": "quickActions.toggleGitHunkStaging",
         "title": "切换当前 Git 块暂存状态",
         "category": "Quick Actions"
