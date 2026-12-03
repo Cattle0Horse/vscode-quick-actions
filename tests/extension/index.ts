@@ -7,6 +7,7 @@ import * as vscode from "vscode"
 import type { GitExtension } from "../../src/git.js"
 import { testCopyCommands } from "./copyCommands.js"
 import { testOpenDiffSourceFile } from "./openDiffSourceFile.js"
+import { testToggleGitFileFlags } from "./toggleGitFileFlags.js"
 import { testToggleGitStaging } from "./toggleGitStaging.js"
 
 export async function run(): Promise<void> {
@@ -167,6 +168,7 @@ export async function run(): Promise<void> {
   assert.equal(vscode.window.tabGroups.activeTabGroup.tabs.length, 0)
   cases.push("no-editor")
 
+  await testToggleGitFileFlags(root, api, cases)
   await testOpenDiffSourceFile(root, api, cases)
   await testToggleGitStaging(root, api, cases)
   await testCopyCommands(root, cases)

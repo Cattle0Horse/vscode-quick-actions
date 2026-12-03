@@ -1,9 +1,8 @@
-import { execFile } from "node:child_process"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import type { GitStagingContext } from "./gitStaging.js"
-import { Status } from "./git.js"
+import { runGit, Status } from "./git.js"
 
 export interface GitHunk {
   oldStart: number
@@ -13,23 +12,8 @@ export interface GitHunk {
   patch: string
 }
 
-export function runGit(context: GitStagingContext, args: string[], input?: Buffer): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      context.gitPath,
-      ["--literal-pathspecs", ...args],
-      { cwd: context.repository.rootUri.fsPath, encoding: "buffer", windowsHide: true, maxBuffer: 32 * 1024 * 1024 },
-      (error, stdout, stderr) => {
-        if (error && !(args.includes("--no-index") && error.code === 1)) reject(new Error(stderr.toString("utf8").trim() || error.message))
-        else resolve(stdout)
-      }
-    )
-    child.stdin?.on("error", () => {})
-    child.stdin?.end(input)
-  })
-}
-
 export async function getGitHunks(context: GitStagingContext, staged: boolean): Promise<GitHunk[]> {
+  const root = context.repository.rootUri.fsPath
   const options = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=0", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"]
   let patch: Buffer
   if (staged && context.staged?.status === Status.INDEX_RENAMED) {
@@ -40,7 +24,7 @@ export async function getGitHunks(context: GitStagingContext, staged: boolean): 
       const modified = join(directory, "modified")
       await writeFile(original, await context.repository.buffer("HEAD", context.staged.originalUri.fsPath))
       await writeFile(modified, await context.repository.buffer("", context.uri.fsPath))
-      patch = await runGit(context, [...options, "--no-index", "--", original, modified])
+      patch = await runGit(context.gitPath, root, [...options, "--no-index", "--", original, modified])
       const path = relative(context.repository.rootUri.fsPath, context.uri.fsPath).replaceAll("\\", "/")
       const quoted = (prefix: string) =>
         '"' +
@@ -55,7 +39,7 @@ export async function getGitHunks(context: GitStagingContext, staged: boolean): 
       await rm(directory, { recursive: true, force: true })
     }
   } else {
-    patch = await runGit(context, [...options, ...(staged ? ["--cached"] : []), "--", context.uri.fsPath])
+    patch = await runGit(context.gitPath, root, [...options, ...(staged ? ["--cached"] : []), "--", context.uri.fsPath])
   }
   // latin1 is deliberately byte preserving: patches may contain text in any file encoding.
   const text = patch.toString("latin1")

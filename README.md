@@ -73,6 +73,21 @@
 - 文件命令也可从 Git Graph 历史文本视图定位到当前工作区文件；块命令不处理无法可靠映射行号的历史差异。合并冲突、没有改动或光标不在改动块中时提示原因。
 - 可在键盘快捷方式中分别绑定上述命令，扩展不占用默认按键。
 
+## 切换当前文件的 Git 忽略规则或 skip-worktree
+
+在命令面板搜索 **Quick Actions**。
+
+| 命令                                  | 命令 ID                              |
+| ------------------------------------- | ------------------------------------ |
+| 切换当前文件的 .git/info/exclude 规则 | `quickActions.toggleGitExclude`      |
+| 切换当前文件的 .gitignore 规则        | `quickActions.toggleGitIgnore`       |
+| 切换当前文件的 Git skip-worktree      | `quickActions.toggleGitSkipWorktree` |
+
+- 忽略命令按当前文件所属仓库定位规则文件。精确路径规则存在时移除，否则在末尾添加。通配规则继续生效，Git 忽略规则适用于未跟踪文件。
+- 三个命令均支持普通文件、内置 Git 差异和只读版本、Git Graph 历史视图。差异编辑器优先使用当前聚焦的一侧。
+- `.gitignore` 位于仓库根目录。根目录缺少 `.git` 目录时，`.git/info/exclude` 命令会显示通知。
+- `skip-worktree` 命令适用于有 Git 索引条目的文件，仅切换对应的索引标记。Git 的稀疏检出也会管理这一标记。
+
 ## 从 Git 差异打开源文件
 
 运行 **Quick Actions: 从 Git 差异打开源文件**（`quickActions.openDiffSourceFile`），统一支持 VS Code 内置 Git 与 Git Graph 的文本差异编辑器。

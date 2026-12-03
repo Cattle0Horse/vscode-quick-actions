@@ -3,9 +3,7 @@ import { resolveFilePath } from "../filePath.js"
 import type { GitExtension } from "../git.js"
 
 async function resolveConflictFile(uri: vscode.Uri): Promise<vscode.Uri | undefined> {
-  // The merge editor's temporary result keeps the output file's path.
-  // https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/mergeEditor/browser/mergeEditorInputModel.ts
-  const source = uri.scheme === "merge-result" ? uri.with({ scheme: "file", query: "", fragment: "" }) : resolveFilePath(uri)
+  const source = resolveFilePath(uri)
   if (!source) return undefined
   const extension = await vscode.extensions.getExtension<GitExtension>("vscode.git")?.activate()
   if (!extension?.enabled) return undefined

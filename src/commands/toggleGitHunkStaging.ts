@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
-import { Status } from "../git.js"
-import { findGitHunk, getGitHunks, mapGitLine, runGit } from "../gitPatch.js"
+import { runGit, Status } from "../git.js"
+import { findGitHunk, getGitHunks, mapGitLine } from "../gitPatch.js"
 import { getGitStagingContext, hasUnsavedChanges, setGitFileStaging } from "../gitStaging.js"
 
 export async function toggleGitHunkStaging(): Promise<void> {
@@ -32,7 +32,12 @@ export async function toggleGitHunkStaging(): Promise<void> {
       void vscode.window.showInformationMessage("光标所在位置没有可切换的 Git 改动块。")
       return
     }
-    await runGit(context, ["apply", "--cached", "--unidiff-zero", "--whitespace=nowarn", ...(unstage ? ["--reverse"] : []), "-"], Buffer.from(hunk.patch, "latin1"))
+    await runGit(
+      context.gitPath,
+      context.repository.rootUri.fsPath,
+      ["apply", "--cached", "--unidiff-zero", "--whitespace=nowarn", ...(unstage ? ["--reverse"] : []), "-"],
+      Buffer.from(hunk.patch, "latin1")
+    )
     await context.repository.status()
   } catch (error) {
     void vscode.window.showErrorMessage(`切换 Git 块暂存状态失败：${error instanceof Error ? error.message : String(error)}`)

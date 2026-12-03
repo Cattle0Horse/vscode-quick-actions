@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process"
 import type { Uri } from "vscode"
 
 // Used subset of the built-in Git extension's API v1:
@@ -43,4 +44,16 @@ export interface GitAPI {
 export interface GitExtension {
   readonly enabled: boolean
   getAPI(version: 1): GitAPI
+}
+
+export function runGit(gitPath: string, cwd: string, args: string[], input?: Buffer): Promise<Buffer> {
+  const isNoIndexDiff = args[0] === "diff" && args.includes("--no-index")
+  return new Promise((resolve, reject) => {
+    const child = execFile(gitPath, ["--literal-pathspecs", ...args], { cwd, encoding: "buffer", windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error && !(isNoIndexDiff && error.code === 1)) reject(new Error(stderr.toString("utf8").trim() || error.message))
+      else resolve(stdout)
+    })
+    child.stdin?.on("error", () => {})
+    child.stdin?.end(input)
+  })
 }
