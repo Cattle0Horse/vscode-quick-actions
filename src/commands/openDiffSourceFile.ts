@@ -1,37 +1,24 @@
 import * as vscode from "vscode"
-import { resolveFilePath } from "../filePath.js"
-import type { GitExtension } from "../git.js"
+import { getEditorFile } from "../editorFile.js"
+import { getGitApi } from "../git.js"
+import { readGitFileState } from "../gitFileState.js"
 
-async function resolveConflictFile(uri: vscode.Uri): Promise<vscode.Uri | undefined> {
-  const source = resolveFilePath(uri)
+async function resolveConflictFile(source: vscode.Uri | undefined): Promise<vscode.Uri | undefined> {
   if (!source) return undefined
-  const extension = await vscode.extensions.getExtension<GitExtension>("vscode.git")?.activate()
-  if (!extension?.enabled) return undefined
-  const api = extension.getAPI(1)
-  const repository = api.getRepository(source) ?? (await api.openRepository(source))
-  if (!repository) return undefined
-  await repository.status()
-  return repository.state.mergeChanges.find((change) => change.uri.toString() === source.toString() || change.originalUri.toString() === source.toString())?.uri
+  const api = await getGitApi()
+  if (api) return (await readGitFileState(api, source))?.conflict?.uri
 }
 
 export async function openDiffSourceFile(): Promise<void> {
   try {
-    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input
-    const editor = vscode.window.activeTextEditor
-    const focused = editor?.document.uri.toString()
+    const context = getEditorFile()
     let source: vscode.Uri | undefined
-    let position: vscode.Position | undefined
-    if (input instanceof vscode.TabInputTextDiff) {
-      source = resolveFilePath(input.modified)
-      if (focused === input.modified.toString() || focused === input.original.toString()) position = editor?.selection.active
-    } else if (input instanceof vscode.TabInputText && input.uri.scheme === "git") {
-      // The built-in Git extension opens staged additions as a single read-only text tab.
-      source = resolveFilePath(input.uri)
-      if (focused === input.uri.toString()) position = editor?.selection.active
-    } else if (input && !(input instanceof vscode.TabInputText) && editor && (editor.viewColumn === undefined || editor.viewColumn === vscode.window.tabGroups.activeTabGroup.viewColumn)) {
-      // Merge tabs have no stable TabInput type; verify the focused file against Git conflicts.
-      position = editor.selection.active
-      source = await resolveConflictFile(editor.document.uri)
+    if (context?.kind === "textDiff") {
+      source = context.modified.file
+    } else if (context?.kind === "commit" || (context?.kind === "text" && context.current.uri.scheme === "git")) {
+      source = context.current.file
+    } else if (context?.kind === "embedded") {
+      source = await resolveConflictFile(context.current.file)
     } else {
       void vscode.window.showInformationMessage("请先打开一个 Git 文本视图或差异编辑器。")
       return
@@ -48,6 +35,7 @@ export async function openDiffSourceFile(): Promise<void> {
       return
     }
     const document = await vscode.workspace.openTextDocument(source)
+    const position = context.position
     const target = position && document.validatePosition(position)
     const selection = target && new vscode.Range(target, target)
     const opened = await vscode.window.showTextDocument(document, { preview: false, selection })

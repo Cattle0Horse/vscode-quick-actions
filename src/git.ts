@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { lstat } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import type { Uri } from "vscode"
+import { extensions, type Uri } from "vscode"
 
 // Used subset of the built-in Git extension's API v1:
 // https://github.com/microsoft/vscode/blob/main/extensions/git/src/api/git.d.ts
@@ -46,6 +46,11 @@ export interface GitAPI {
 export interface GitExtension {
   readonly enabled: boolean
   getAPI(version: 1): GitAPI
+}
+
+export async function getGitApi(): Promise<GitAPI | undefined> {
+  const git = await extensions.getExtension<GitExtension>("vscode.git")?.activate()
+  if (git?.enabled) return git.getAPI(1)
 }
 
 export async function findGitRoot(directory: string): Promise<{ root: string; hasGitDirectory: boolean } | undefined> {

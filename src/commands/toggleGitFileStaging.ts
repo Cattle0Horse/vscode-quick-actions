@@ -1,13 +1,12 @@
 import * as vscode from "vscode"
-import { getGitStagingContext, hasUnsavedChanges, setGitFileStaging } from "../gitStaging.js"
+import { getEditorFile, hasUnsavedChanges } from "../editorFile.js"
+import { getGitStagingContext, toggleFileStaging } from "../gitStaging.js"
 
 export async function toggleGitFileStaging(): Promise<void> {
   try {
-    const context = await getGitStagingContext()
-    if (!context) return
-    // A dirty buffer must not make an ordinary file fall through to unstaging.
-    const unstage = context.mode === "staged" || (context.mode === "auto" && !context.working && !hasUnsavedChanges(context))
-    await setGitFileStaging(context, unstage)
+    const target = await getGitStagingContext(getEditorFile())
+    const message = "message" in target ? target.message : await toggleFileStaging(target.context, hasUnsavedChanges(target.context.uri))
+    if (message) void vscode.window.showInformationMessage(message)
   } catch (error) {
     void vscode.window.showErrorMessage(`切换文件暂存状态失败：${error instanceof Error ? error.message : String(error)}`)
   }

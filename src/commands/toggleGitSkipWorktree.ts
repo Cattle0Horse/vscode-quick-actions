@@ -1,16 +1,15 @@
 import * as vscode from "vscode"
 import { withCurrentGitFile } from "../currentGitFile.js"
-import { runGit, type GitExtension } from "../git.js"
+import { getGitApi, runGit } from "../git.js"
 
 export function toggleGitSkipWorktree(): Promise<void> {
   return withCurrentGitFile("切换 skip-worktree 失败", async ({ root, relativePath }) => {
-    const extension = await vscode.extensions.getExtension<GitExtension>("vscode.git")?.activate()
-    if (!extension?.enabled) {
+    const api = await getGitApi()
+    if (!api) {
       void vscode.window.showInformationMessage("请先启用 VS Code 内置 Git 扩展和 Git 功能。")
       return
     }
 
-    const api = extension.getAPI(1)
     const output = await runGit(api.git.path, root, ["ls-files", "-t", "-z", "--", relativePath])
     const entry = output
       .toString("utf8")

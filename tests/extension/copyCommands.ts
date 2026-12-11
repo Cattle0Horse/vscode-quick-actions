@@ -5,9 +5,11 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import * as vscode from "vscode"
 import { testCopyCurrentFilePath } from "./copyCurrentFilePath.js"
+import { testGitBlameCommit } from "./gitBlameCommit.js"
 
 export async function testCopyCommands(root: string, cases: string[]): Promise<void> {
   if (process.platform !== "win32" || process.arch !== "x64") {
+    await testGitBlameCommit(root, cases)
     await testCopyCurrentFilePath(root, cases)
     return
   }
@@ -61,6 +63,7 @@ try {
   }
   try {
     assert.equal((await lines.next()).value, "ready", stderr)
+    await testGitBlameCommit(root, cases, copiedFiles)
     // Run text clipboard cases inside the native clipboard snapshot as well.
     await testCopyCurrentFilePath(root, cases)
     const uri = vscode.Uri.file(join(root, "文件 ' $() & sample.txt"))
