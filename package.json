@@ -92,6 +92,16 @@
         "category": "Quick Actions"
       },
       {
+        "command": "quickActions.copyCurrentFileName",
+        "title": "复制当前文件名",
+        "category": "Quick Actions"
+      },
+      {
+        "command": "quickActions.openRepositoryRoot",
+        "title": "在文件资源管理器中打开仓库根目录",
+        "category": "Quick Actions"
+      },
+      {
         "command": "quickActions.copyFilePath",
         "title": "复制文件路径",
         "category": "Quick Actions",

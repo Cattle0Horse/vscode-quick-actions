@@ -7,6 +7,7 @@ import * as vscode from "vscode"
 import type { GitExtension } from "../../src/git.js"
 import { testCopyCommands } from "./copyCommands.js"
 import { testOpenDiffSourceFile } from "./openDiffSourceFile.js"
+import { testOpenRepositoryRoot } from "./openRepositoryRoot.js"
 import { testToggleGitFileFlags } from "./toggleGitFileFlags.js"
 import { testToggleGitStaging } from "./toggleGitStaging.js"
 
@@ -31,6 +32,7 @@ export async function run(): Promise<void> {
     git(directory, "commit", "-m", "fixture")
     assert.ok(await api.openRepository(vscode.Uri.file(directory)))
   }
+  await testOpenRepositoryRoot(first, second, cases)
 
   const file = vscode.Uri.file(join(first, "sample.txt"))
   const show = async (uri: vscode.Uri) => {
@@ -169,9 +171,9 @@ export async function run(): Promise<void> {
   cases.push("no-editor")
 
   await testToggleGitFileFlags(root, api, cases)
+  await testCopyCommands(root, cases)
   await testOpenDiffSourceFile(root, api, cases)
   await testToggleGitStaging(root, api, cases)
-  await testCopyCommands(root, cases)
 
   const report = {
     cases,

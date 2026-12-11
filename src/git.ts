@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process"
+import { lstat } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import type { Uri } from "vscode"
 
 // Used subset of the built-in Git extension's API v1:
@@ -44,6 +46,19 @@ export interface GitAPI {
 export interface GitExtension {
   readonly enabled: boolean
   getAPI(version: 1): GitAPI
+}
+
+export async function findGitRoot(directory: string): Promise<{ root: string; hasGitDirectory: boolean } | undefined> {
+  let root = directory
+  while (true) {
+    const marker = await lstat(join(root, ".git")).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error
+    })
+    if (marker?.isDirectory() || marker?.isFile()) return { root, hasGitDirectory: marker.isDirectory() }
+    const parent = dirname(root)
+    if (parent === root) return
+    root = parent
+  }
 }
 
 export function runGit(gitPath: string, cwd: string, args: string[], input?: Buffer): Promise<Buffer> {

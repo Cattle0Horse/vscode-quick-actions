@@ -1,7 +1,7 @@
-import { lstat } from "node:fs/promises"
-import { dirname, join, relative, sep } from "node:path"
+import { dirname, relative, sep } from "node:path"
 import * as vscode from "vscode"
 import { getCurrentFileUri, resolveFilePath } from "./filePath.js"
+import { findGitRoot } from "./git.js"
 
 interface CurrentGitFile {
   root: string
@@ -22,27 +22,12 @@ export function withCurrentGitFile(failureMessage: string, operation: (file: Cur
 
   pending = pending.then(async () => {
     try {
-      const file = await findGitFile(uri.fsPath)
-      if (file) await operation(file)
+      const repository = await findGitRoot(dirname(uri.fsPath))
+      if (repository) await operation({ ...repository, relativePath: relative(repository.root, uri.fsPath).split(sep).join("/") })
       else void vscode.window.showInformationMessage("当前文件不在 Git 仓库中，未找到 .git 目录。")
     } catch (error) {
       void vscode.window.showErrorMessage(failureMessage + "：" + (error instanceof Error ? error.message : String(error)))
     }
   })
   return pending
-}
-
-async function findGitFile(path: string): Promise<CurrentGitFile | undefined> {
-  let root = dirname(path)
-  while (true) {
-    const marker = await lstat(join(root, ".git")).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error
-    })
-    if (marker?.isDirectory() || marker?.isFile()) {
-      return { root, relativePath: relative(root, path).split(sep).join("/"), hasGitDirectory: marker.isDirectory() }
-    }
-    const parent = dirname(root)
-    if (parent === root) return
-    root = parent
-  }
 }

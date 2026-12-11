@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import * as vscode from "vscode"
 import type { GitExtension } from "../../src/git.js"
 
@@ -29,6 +29,7 @@ export async function testCopyGitFilePath(root: string, cases: string[]): Promis
     const disk = await readFile(source.fsPath, "utf8")
     const index = git("ls-files", "--stage")
     await vscode.commands.executeCommand("vscode.diff", left, right, name, { preview: false })
+    await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup")
     for (const [side, uri, file, line] of [
       ["Primary", right, source, 1],
       ["Secondary", left, leftFile, 2]
@@ -43,6 +44,7 @@ export async function testCopyGitFilePath(root: string, cases: string[]): Promis
       assert.equal(editor.document.uri.toString(), uri.toString())
       editor.selection = new vscode.Selection(line, 0, line, 0)
       for (const [command, expected] of [
+        ["quickActions.copyCurrentFileName", basename(file.fsPath)],
         ["quickActions.copyFilePath", file.fsPath],
         ["quickActions.copyRelativeFilePath", vscode.workspace.asRelativePath(file, false)],
         ["quickActions.copyCurrentFileAbsolutePathWithLine", `${file.fsPath}:${line + 1}`],
