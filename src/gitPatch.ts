@@ -1,8 +1,10 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
-import type { GitStagingContext } from "./gitStaging.js"
 import { runGit, Status } from "./git.js"
+import type { GitFileState } from "./gitFileState.js"
+
+type PatchFile = Pick<GitFileState, "repository" | "uri" | "staged"> & { gitPath: string }
 
 export interface GitHunk {
   oldStart: number
@@ -12,7 +14,7 @@ export interface GitHunk {
   patch: string
 }
 
-export async function getGitHunks(context: GitStagingContext, staged: boolean): Promise<GitHunk[]> {
+export async function getGitHunks(context: PatchFile, staged: boolean): Promise<GitHunk[]> {
   const root = context.repository.rootUri.fsPath
   const options = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=0", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"]
   let patch: Buffer
@@ -52,6 +54,16 @@ export async function getGitHunks(context: GitStagingContext, staged: boolean): 
     newCount: match[4] === undefined ? 1 : Number(match[4]),
     patch: prefix + text.slice(match.index, headers[index + 1]?.index ?? text.length)
   }))
+}
+
+export async function applyGitHunk(file: PatchFile, hunk: GitHunk, reverse: boolean): Promise<void> {
+  await runGit(
+    file.gitPath,
+    file.repository.rootUri.fsPath,
+    ["apply", "--cached", "--unidiff-zero", "--whitespace=nowarn", ...(reverse ? ["--reverse"] : []), "-"],
+    Buffer.from(hunk.patch, "latin1")
+  )
+  await file.repository.status()
 }
 
 export function findGitHunk(hunks: GitHunk[], line: number, original: boolean): GitHunk | undefined {

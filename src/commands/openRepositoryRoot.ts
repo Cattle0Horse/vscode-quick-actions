@@ -1,7 +1,7 @@
 import { basename, dirname } from "node:path"
 import * as vscode from "vscode"
-import { getCurrentFileUri, resolveFilePath } from "../filePath.js"
-import { findGitRoot, type GitExtension } from "../git.js"
+import { getEditorFile } from "../editorFile.js"
+import { findGitRoot, getGitApi } from "../git.js"
 
 export async function openRepositoryRoot(): Promise<void> {
   if (vscode.env.remoteName) {
@@ -9,8 +9,7 @@ export async function openRepositoryRoot(): Promise<void> {
     return
   }
   try {
-    const current = getCurrentFileUri("focused")
-    const file = current && resolveFilePath(current)
+    const file = getEditorFile()?.current.file
     const repository = file && (await findGitRoot(dirname(file.fsPath)))
     let root = repository?.root
     if (!root) {
@@ -41,11 +40,9 @@ async function getWorkspaceRepositoryRoots(): Promise<string[]> {
 
   const repositories = await Promise.all(folders.map((folder) => findGitRoot(folder.uri.fsPath)))
   const roots = new Set<string>()
-  const git = await vscode.extensions.getExtension<GitExtension>("vscode.git")?.activate()
-  if (git?.enabled) {
-    for (const { rootUri } of git.getAPI(1).repositories) {
-      if (rootUri.scheme === "file" && vscode.workspace.getWorkspaceFolder(rootUri)) roots.add(rootUri.fsPath)
-    }
+  const api = await getGitApi()
+  for (const { rootUri } of api?.repositories ?? []) {
+    if (rootUri.scheme === "file" && vscode.workspace.getWorkspaceFolder(rootUri)) roots.add(rootUri.fsPath)
   }
   for (const repository of repositories) {
     if (repository) roots.add(repository.root)

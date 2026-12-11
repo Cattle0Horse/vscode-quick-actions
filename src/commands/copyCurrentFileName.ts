@@ -1,11 +1,10 @@
 import { basename } from "node:path"
 import * as vscode from "vscode"
-import { getCurrentFileUri, resolveFilePath } from "../filePath.js"
+import { getEditorFile } from "../editorFile.js"
 
 export async function copyCurrentFileName(): Promise<void> {
   try {
-    const current = getCurrentFileUri("focused")
-    const uri = current && resolveFilePath(current)
+    const uri = getEditorFile()?.current.file
     if (!uri) {
       void vscode.window.showInformationMessage("请先打开有本地路径的文件或 Git 文本内容。")
       return

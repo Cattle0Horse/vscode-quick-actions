@@ -88,7 +88,6 @@ export async function run(): Promise<void> {
   assert.equal((await vscode.workspace.openTextDocument(gitGraphTab.original)).getText(), "base\n")
   assert.equal((await vscode.workspace.openTextDocument(gitGraphTab.modified)).getText(), "working\n")
   cases.push("git-graph-historical-diff-uses-working-file")
-  gitGraphProvider.dispose()
 
   await writeFile(file.fsPath, "working again\n")
   await checkDiff(file, "working\n", "working again\n", "unstaged-before-staged")
@@ -135,6 +134,23 @@ export async function run(): Promise<void> {
   await writeFile(renamed.fsPath, "renamed working\n")
   await checkDiff(renamed, "base\n", "renamed working\n", "renamed-with-unstaged-edit")
   await checkDiff(renamed, "base\n", "renamed working\n", "head-rename", "quickActions.openHeadDiff")
+
+  const historical = gitGraphUri("sample.txt", "base\n")
+  await show(historical)
+  await vscode.commands.executeCommand("quickActions.openHeadDiff")
+  const historicalDiff = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+  assert.ok(historicalDiff instanceof vscode.TabInputTextDiff)
+  assert.equal(historicalDiff.modified.toString(), renamed.toString())
+  assert.equal((await vscode.workspace.openTextDocument(historicalDiff.original)).getText(), "base\n")
+  assert.equal((await vscode.workspace.openTextDocument(historicalDiff.modified)).getText(), "renamed working\n")
+  assert.equal(git(first, "show", ":renamed.txt"), "base\n")
+  await show(historical)
+  await vscode.commands.executeCommand("quickActions.toggleGitFileStaging")
+  assert.equal(git(first, "show", ":renamed.txt"), "renamed working\n")
+  assert.equal(git(first, "diff", "--name-only"), "")
+  assert.equal(await readFile(renamed.fsPath, "utf8"), "renamed working\n")
+  cases.push("historical-old-path-diffs-and-stages-renamed-file")
+  gitGraphProvider.dispose()
   await reset()
 
   await show(file)

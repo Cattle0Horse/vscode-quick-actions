@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promi
 import { dirname, join } from "node:path"
 import * as vscode from "vscode"
 import { withCurrentGitFile } from "./currentGitFile.js"
+import { hasUnsavedChanges } from "./editorFile.js"
 
 export function toggleGitIgnoreRule(destination: ".gitignore" | ".git/info/exclude"): Promise<void> {
   return withCurrentGitFile("切换 " + destination + " 规则失败", async ({ root, relativePath, hasGitDirectory }) => {
@@ -17,9 +18,8 @@ export function toggleGitIgnoreRule(destination: ".gitignore" | ".git/info/exclu
     }
 
     const target = join(root, destination)
-    const targetUri = vscode.Uri.file(target).toString()
-    const isDirty = () => vscode.workspace.textDocuments.some((document) => document.isDirty && document.uri.toString() === targetUri)
-    if (isDirty()) {
+    const targetUri = vscode.Uri.file(target)
+    if (hasUnsavedChanges(targetUri)) {
       void vscode.window.showInformationMessage(destination + " 有未保存的编辑，请保存后再切换规则。")
       return
     }
@@ -38,7 +38,7 @@ export function toggleGitIgnoreRule(destination: ".gitignore" | ".git/info/exclu
       await writeFile(temporary, contents, { flag: "wx", mode: before?.mode })
       const current = await readIgnoreFile(target)
       const changed = before ? !current || !before.contents.equals(current.contents) : !!current
-      if (isDirty() || changed) throw new Error(destination + " 在切换期间已被编辑，请重试。")
+      if (hasUnsavedChanges(targetUri) || changed) throw new Error(destination + " 在切换期间已被编辑，请重试。")
       await rename(temporary, target)
     } finally {
       await unlink(temporary).catch((error: NodeJS.ErrnoException) => {

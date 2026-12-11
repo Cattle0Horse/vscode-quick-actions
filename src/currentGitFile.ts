@@ -1,6 +1,6 @@
 import { dirname, relative, sep } from "node:path"
 import * as vscode from "vscode"
-import { getCurrentFileUri, resolveFilePath } from "./filePath.js"
+import { getEditorFile } from "./editorFile.js"
 import { findGitRoot } from "./git.js"
 
 interface CurrentGitFile {
@@ -13,8 +13,7 @@ interface CurrentGitFile {
 let pending = Promise.resolve()
 
 export function withCurrentGitFile(failureMessage: string, operation: (file: CurrentGitFile) => Promise<void>): Promise<void> {
-  const current = getCurrentFileUri("focused")
-  const uri = current && resolveFilePath(current)
+  const uri = getEditorFile()?.current.file
   if (!uri) {
     void vscode.window.showInformationMessage("请先打开一个有磁盘路径的文件。")
     return Promise.resolve()
