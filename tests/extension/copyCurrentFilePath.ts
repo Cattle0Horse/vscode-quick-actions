@@ -10,6 +10,7 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
   const relative = "quickActions.copyCurrentFileRelativePathWithLine"
   const pathAbsolute = "quickActions.copyFilePath"
   const pathRelative = "quickActions.copyRelativeFilePath"
+  const fileName = "quickActions.copyCurrentFileName"
   const previous = await vscode.env.clipboard.readText()
   const outside = await mkdtemp(join(tmpdir(), "quick-actions-path-"))
   try {
@@ -20,6 +21,9 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
     await writeFile(uri.fsPath, content)
     const document = await vscode.workspace.openTextDocument(uri)
     const editor = await vscode.window.showTextDocument(document, { preview: false })
+    await vscode.commands.executeCommand(fileName)
+    assert.equal(await vscode.env.clipboard.readText(), "文件 # sample.txt")
+    cases.push("copy-file-name-local")
     await vscode.commands.executeCommand(absolute)
     assert.equal(await vscode.env.clipboard.readText(), `${uri.fsPath}:1`)
     editor.selection = new vscode.Selection(2, 1, 2, 1)
@@ -64,6 +68,7 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
     cases.push("copy-path-outside-workspace-falls-back-to-absolute")
 
     await vscode.commands.executeCommand("vscode.diff", uri, outsideUri, "Path fixture", { preview: false })
+    await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup")
     await vscode.commands.executeCommand("workbench.action.compareEditor.focusPrimarySide")
     const rightEditor = vscode.window.activeTextEditor!
     assert.equal(rightEditor.document.uri.toString(), outsideUri.toString())
@@ -107,9 +112,10 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
     const current = graph(vscode.workspace.workspaceFolders![1]!.uri.fsPath, "nested/新文件.txt")
     try {
       await vscode.commands.executeCommand("vscode.diff", old, current, "Graph path fixture", { preview: false })
-      for (const [side, target, expected, expectedAbsolute] of [
-        ["Primary", current, "nested/新文件.txt", join(vscode.workspace.workspaceFolders![1]!.uri.fsPath, "nested", "新文件.txt")],
-        ["Secondary", old, "removed/旧 文件 #.txt", join(root, "removed", "旧 文件 #.txt")]
+      await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup")
+      for (const [side, target, expected, expectedAbsolute, expectedName] of [
+        ["Primary", current, "nested/新文件.txt", join(vscode.workspace.workspaceFolders![1]!.uri.fsPath, "nested", "新文件.txt"), "新文件.txt"],
+        ["Secondary", old, "removed/旧 文件 #.txt", join(root, "removed", "旧 文件 #.txt"), "旧 文件 #.txt"]
       ] as const) {
         await vscode.commands.executeCommand(`workbench.action.compareEditor.focus${side}Side`)
         const deadline = Date.now() + 5000
@@ -118,6 +124,8 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
           await vscode.commands.executeCommand(`workbench.action.compareEditor.focus${side}Side`)
         }
         assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), target.toString())
+        await vscode.commands.executeCommand(fileName)
+        assert.equal(await vscode.env.clipboard.readText(), expectedName)
         await vscode.commands.executeCommand(pathAbsolute)
         assert.equal(await vscode.env.clipboard.readText(), vscode.Uri.file(expectedAbsolute).fsPath)
         await vscode.commands.executeCommand(pathRelative)
@@ -128,6 +136,7 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
         assert.equal(await vscode.env.clipboard.readText(), `${expected}:1`)
       }
       cases.push("copy-file-path-git-graph-focused-side-multiple-roots-and-deleted-path")
+      cases.push("copy-file-name-git-graph-focused-side-and-deleted-file")
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(graph(outside, "deleted.txt")))
       await vscode.commands.executeCommand(pathRelative)
       assert.equal(await vscode.env.clipboard.readText(), vscode.Uri.file(join(outside, "deleted.txt")).fsPath)
@@ -135,7 +144,7 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
       for (const query of ["invalid", Buffer.from(JSON.stringify({ repo: root })).toString("base64")]) {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(current.with({ query })))
         await vscode.env.clipboard.writeText("invalid graph preserved")
-        for (const command of [pathAbsolute, pathRelative, absolute, relative]) {
+        for (const command of [pathAbsolute, pathRelative, absolute, relative, fileName]) {
           await vscode.commands.executeCommand(command)
           assert.equal(await vscode.env.clipboard.readText(), "invalid graph preserved")
         }
@@ -151,7 +160,7 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
     const provider = vscode.workspace.registerTextDocumentContentProvider("quick-actions-path-test", { provideTextDocumentContent: () => "virtual\n" })
     try {
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse("quick-actions-path-test:/virtual.txt")))
-      for (const command of [absolute, relative, pathAbsolute, pathRelative]) {
+      for (const command of [absolute, relative, pathAbsolute, pathRelative, fileName]) {
         await vscode.commands.executeCommand(command)
         assert.equal(await vscode.env.clipboard.readText(), sentinel)
       }
@@ -160,12 +169,12 @@ export async function testCopyCurrentFilePath(root: string, cases: string[]): Pr
       provider.dispose()
     }
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument())
-    for (const command of [absolute, relative, pathAbsolute, pathRelative]) {
+    for (const command of [absolute, relative, pathAbsolute, pathRelative, fileName]) {
       await vscode.commands.executeCommand(command)
       assert.equal(await vscode.env.clipboard.readText(), sentinel)
     }
     await vscode.commands.executeCommand("workbench.action.closeAllEditors")
-    for (const command of [absolute, relative, pathAbsolute, pathRelative]) {
+    for (const command of [absolute, relative, pathAbsolute, pathRelative, fileName]) {
       await vscode.commands.executeCommand(command)
       assert.equal(await vscode.env.clipboard.readText(), sentinel)
     }
