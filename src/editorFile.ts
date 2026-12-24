@@ -6,10 +6,13 @@ export const emptyDiffScheme = "quick-actions-empty"
 
 export type EditorVersion = "working" | "index" | "head" | "empty" | "commit"
 
+export type EditorResourceSource = "file" | "git" | "empty" | "mergeResult" | "gitGraph" | "other"
+
 export interface EditorResource {
   uri: vscode.Uri
   file?: vscode.Uri
   version?: EditorVersion
+  source: EditorResourceSource
 }
 
 export type EditorFileContext = {
@@ -57,23 +60,31 @@ export function hasUnsavedChanges(uri: vscode.Uri): boolean {
 }
 
 function resolveResource(uri: vscode.Uri): EditorResource {
-  if (uri.scheme === "file") return { uri, file: uri, version: "working" }
+  if (uri.scheme === "file") return { uri, file: uri, version: "working", source: "file" }
   if (uri.scheme === emptyDiffScheme || uri.scheme === "merge-result") {
-    return { uri, file: uri.with({ scheme: "file", query: "", fragment: "" }), version: uri.scheme === emptyDiffScheme ? "empty" : undefined }
+    return {
+      uri,
+      file: uri.with({ scheme: "file", query: "", fragment: "" }),
+      version: uri.scheme === emptyDiffScheme ? "empty" : undefined,
+      source: uri.scheme === emptyDiffScheme ? "empty" : "mergeResult"
+    }
   }
-  if (uri.scheme !== "git") return { uri, file: decodeGitGraphUri(uri) }
+  if (uri.scheme !== "git") {
+    const file = decodeGitGraphUri(uri)
+    return { uri, file, source: file ? "gitGraph" : "other" }
+  }
 
   // The Git provider's display path may end in .git; the query owns the source path.
   // https://github.com/microsoft/vscode/blob/main/extensions/git/src/uri.ts
   try {
     const data: unknown = JSON.parse(uri.query)
     if (data && typeof data === "object" && "path" in data && typeof data.path === "string" && isAbsolute(data.path)) {
-      return { uri, file: vscode.Uri.file(data.path), version: "ref" in data ? gitVersion(data.ref) : undefined }
+      return { uri, file: vscode.Uri.file(data.path), version: "ref" in data ? gitVersion(data.ref) : undefined, source: "git" }
     }
   } catch {
-    return { uri }
+    return { uri, source: "git" }
   }
-  return { uri }
+  return { uri, source: "git" }
 }
 
 function gitVersion(ref: unknown): EditorVersion | undefined {

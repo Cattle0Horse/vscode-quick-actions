@@ -1,7 +1,7 @@
 import { execFile, type ChildProcess } from "node:child_process"
 import { lstat } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { extensions, type Uri } from "vscode"
+import type { Uri } from "vscode"
 
 // Used subset of the built-in Git extension's API v1:
 // https://github.com/microsoft/vscode/blob/main/extensions/git/src/api/git.d.ts
@@ -49,6 +49,7 @@ export interface GitExtension {
 }
 
 export async function getGitApi(): Promise<GitAPI | undefined> {
+  const { extensions } = await import("vscode")
   const git = await extensions.getExtension<GitExtension>("vscode.git")?.activate()
   if (git?.enabled) return git.getAPI(1)
 }
@@ -64,6 +65,23 @@ export async function findGitRoot(directory: string): Promise<{ root: string; ha
     if (parent === root) return
     root = parent
   }
+}
+
+const gitWriteQueues = new Map<string, Promise<unknown>>()
+
+export function enqueueGitWrite<T>(root: string, operation: () => Promise<T>): Promise<T> {
+  const key = process.platform === "win32" ? root.toLowerCase() : root
+  const previous = gitWriteQueues.get(key) ?? Promise.resolve()
+  const run = previous.catch(() => {}).then(operation)
+  const tail = run.then(
+    () => {},
+    () => {}
+  )
+  gitWriteQueues.set(key, tail)
+  void tail.finally(() => {
+    if (gitWriteQueues.get(key) === tail) gitWriteQueues.delete(key)
+  })
+  return run
 }
 
 const gitTimeoutMs = 30_000

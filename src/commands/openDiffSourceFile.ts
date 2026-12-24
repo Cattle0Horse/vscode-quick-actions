@@ -15,7 +15,7 @@ export async function openDiffSourceFile(): Promise<void> {
     let source: vscode.Uri | undefined
     if (context?.kind === "textDiff") {
       source = context.modified.file
-    } else if (context?.kind === "commit" || (context?.kind === "text" && context.current.uri.scheme === "git")) {
+    } else if (context?.kind === "commit" || (context?.kind === "text" && context.current.source === "git")) {
       source = context.current.file
     } else if (context?.kind === "embedded") {
       source = await resolveConflictFile(context.current.file)
