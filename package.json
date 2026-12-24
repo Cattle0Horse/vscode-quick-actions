@@ -41,6 +41,7 @@
     "format:check": "oxfmt --check . && node --run lint",
     "lint": "oxlint --deny-warnings .",
     "test": "node --run test:extension",
+    "test:unit": "node tools/build.mjs --unit-tests && node --test artifacts/unit-tests/index.cjs",
     "test:extension": "node tools/build.mjs --tests && node tools/test-desktop.mjs",
     "test:package": "node tools/build.mjs --tests && node --run package && node tools/test-desktop.mjs --package",
     "serve:desktop": "node tools/build.mjs --tests && node tools/test-desktop.mjs --interactive",

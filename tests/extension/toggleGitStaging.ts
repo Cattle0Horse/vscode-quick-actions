@@ -101,6 +101,8 @@ export async function testToggleGitStaging(root: string, api: GitAPI, cases: str
   await check(changed(5), changed(5, 30, 60), "toggle-hunk-stages-only-cursor-block")
   await vscode.commands.executeCommand(hunkCommand)
   await check(base, changed(5, 30, 60), "toggle-hunk-ordinary-view-unstages-cursor-block")
+  await Promise.all([vscode.commands.executeCommand(hunkCommand), vscode.commands.executeCommand(hunkCommand)])
+  await check(base, changed(5, 30, 60), "toggle-hunk-concurrent-invocations-serialize-cleanly")
   await show(source, 20)
   await vscode.commands.executeCommand(hunkCommand)
   await check(base, changed(5, 30, 60), "toggle-hunk-clean-line-preserves-index")

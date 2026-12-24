@@ -1,5 +1,5 @@
-import type { EditorFileContext, EditorVersion } from "./editorFile.js"
-import { getGitApi, Status } from "./git.js"
+import { hasUnsavedChanges, type EditorFileContext, type EditorVersion } from "./editorFile.js"
+import { enqueueGitWrite, getGitApi, Status } from "./git.js"
 import { readGitFileState, type GitFileState } from "./gitFileState.js"
 import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine } from "./gitPatch.js"
 
@@ -11,41 +11,44 @@ interface StagingContext extends GitFileState {
   position?: HunkPosition
 }
 
-type StagingTarget = { context: StagingContext } | { message: string }
-
-export async function getGitStagingContext(editor: EditorFileContext | undefined): Promise<StagingTarget> {
+export async function runGitStaging(editor: EditorFileContext | undefined, action: (context: StagingContext, dirty: boolean) => Promise<string | undefined>): Promise<string | undefined> {
   const diff = editor?.kind === "textDiff" ? editor : undefined
   const selected = diff?.modified ?? (editor?.kind === "text" || editor?.kind === "commit" ? editor.current : undefined)
-  if (!selected?.file) return { message: "请先打开一个 Git 仓库中的文本文件或 Git 差异。" }
+  if (!selected?.file) return "请先打开一个 Git 仓库中的文本文件或 Git 差异。"
 
   const api = await getGitApi()
-  if (!api) return { message: "请先启用 VS Code 内置 Git 扩展和 Git 功能。" }
-  const file = await readGitFileState(api, selected.file)
-  if (!file) return { message: "当前文件不属于已打开的 Git 仓库。" }
-  if (file.conflict) return { message: "当前文件存在合并冲突，请先通过源代码管理处理冲突。" }
+  if (!api) return "请先启用 VS Code 内置 Git 扩展和 Git 功能。"
+  const repository = api.getRepository(selected.file) ?? (await api.openRepository(selected.file))
+  if (!repository) return "当前文件不属于已打开的 Git 仓库。"
 
-  const line = editor?.position && editor.position.line + 1
-  let mode: StagingContext["mode"] = "auto"
-  let version = selected.version
-  if (diff) {
-    const left = diff.original.version
-    const right = diff.modified.version
-    const staged = (left === "head" || left === "empty") && (right === "index" || right === "empty")
-    const unstaged = (left === "index" || left === "empty") && (right === "working" || right === "empty")
-    mode = staged ? "staged" : unstaged ? "unstaged" : "auto"
+  return enqueueGitWrite(repository.rootUri.fsPath, async () => {
+    const file = await readGitFileState(api, selected.file!)
+    if (!file) return "当前文件不属于已打开的 Git 仓库。"
+    if (file.conflict) return "当前文件存在合并冲突，请先通过源代码管理处理冲突。"
 
-    const original = diff.original.file?.toString()
-    const knownPaths = [file.uri, selected.file, file.staged?.originalUri, file.working?.originalUri]
-    const sameFile = original !== undefined && knownPaths.some((uri) => uri?.toString() === original)
-    const supported = staged || unstaged || (left === "head" && right === "working")
-    version = sameFile && supported ? diff.current.version : undefined
-    if (version === "empty") version = mode === "staged" ? "index" : "working"
-  } else {
-    if (version === "index") mode = "staged"
-    if (version !== "working" && version !== "index") version = undefined
-  }
-  const position = version && version !== "commit" && line !== undefined ? { version, line } : undefined
-  return { context: { ...file, gitPath: api.git.path, mode, position } }
+    const line = editor?.position && editor.position.line + 1
+    let mode: StagingContext["mode"] = "auto"
+    let version = selected.version
+    if (diff) {
+      const left = diff.original.version
+      const right = diff.modified.version
+      const staged = (left === "head" || left === "empty") && (right === "index" || right === "empty")
+      const unstaged = (left === "index" || left === "empty") && (right === "working" || right === "empty")
+      mode = staged ? "staged" : unstaged ? "unstaged" : "auto"
+
+      const original = diff.original.file?.toString()
+      const knownPaths = [file.uri, selected.file, file.staged?.originalUri, file.working?.originalUri]
+      const sameFile = original !== undefined && knownPaths.some((uri) => uri?.toString() === original)
+      const supported = staged || unstaged || (left === "head" && right === "working")
+      version = sameFile && supported ? diff.current.version : undefined
+      if (version === "empty") version = mode === "staged" ? "index" : "working"
+    } else {
+      if (version === "index") mode = "staged"
+      if (version !== "working" && version !== "index") version = undefined
+    }
+    const position = version && version !== "commit" && line !== undefined ? { version, line } : undefined
+    return action({ ...file, gitPath: api.git.path, mode, position }, hasUnsavedChanges(file.uri))
+  })
 }
 
 export async function toggleFileStaging(context: StagingContext, dirty: boolean): Promise<string | undefined> {

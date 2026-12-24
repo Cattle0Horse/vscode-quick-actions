@@ -11,7 +11,7 @@ export async function openGitDiff(mode: DiffMode): Promise<void> {
   try {
     const context = getEditorFile()
     const resource = context?.kind === "textDiff" ? context.modified : context?.current
-    if (!resource?.file || context?.kind === "nonText" || context?.kind === "notebookDiff" || resource.uri.scheme === "merge-result") {
+    if (!resource?.file || context?.kind === "nonText" || context?.kind === "notebookDiff" || resource.source === "mergeResult") {
       void vscode.window.showInformationMessage("请先打开一个 Git 仓库中的文本文件。")
       return
     }
@@ -22,7 +22,7 @@ export async function openGitDiff(mode: DiffMode): Promise<void> {
       return
     }
     const file = await readGitFileState(api, resource.file)
-    if (resource.uri.scheme === "git" && context?.kind !== "commit") {
+    if (resource.source === "git" && context?.kind !== "commit") {
       const index = file?.staged && api.toGitUri(file.staged.uri, "")
       if (index?.toString() !== resource.uri.toString()) {
         void vscode.window.showInformationMessage("请在工作区文件或当前已暂存差异中运行此命令。")
