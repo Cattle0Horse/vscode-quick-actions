@@ -73,21 +73,35 @@ export async function toggleHunkStaging(context: StagingContext, dirty: boolean)
   } = context
   if (mode !== "staged" && dirty) return "当前文件有未保存编辑，请先保存后再切换 Git 块暂存状态。"
 
-  const working = mode !== "staged" && context.working ? await getGitHunks(context, false) : []
-  const staged = mode !== "unstaged" && context.staged ? await getGitHunks(context, true) : []
-  let indexLine = line
-  if (version === "working") indexLine = mapGitLine(working, line, true)
-  if (version === "head") indexLine = mapGitLine(staged, line, false)
-
-  const workingHunk = mode !== "staged" && findGitHunk(working, version === "working" ? line : indexLine, version !== "working")
-  if (workingHunk) {
-    await applyGitHunk(context, workingHunk, false)
-    return
-  }
-  const stagedHunk = mode !== "unstaged" && findGitHunk(staged, version === "head" ? line : indexLine, version === "head")
-  if (stagedHunk) {
-    await applyGitHunk(context, stagedHunk, true)
-    return
+  const needWorking = mode !== "staged" && Boolean(context.working) && context.working?.status !== Status.UNTRACKED
+  const needStaged = mode !== "unstaged" && Boolean(context.staged)
+  if (version === "head") {
+    const [working, staged] = await Promise.all([needWorking ? getGitHunks(context, false) : [], needStaged ? getGitHunks(context, true) : []])
+    const indexLine = mapGitLine(staged, line, false)
+    const workingHunk = mode !== "staged" ? findGitHunk(working, indexLine, true) : undefined
+    if (workingHunk) {
+      await applyGitHunk(context, workingHunk, false)
+      return
+    }
+    const stagedHunk = mode !== "unstaged" ? findGitHunk(staged, line, true) : undefined
+    if (stagedHunk) {
+      await applyGitHunk(context, stagedHunk, true)
+      return
+    }
+  } else {
+    const working = needWorking ? await getGitHunks(context, false) : []
+    const workingHunk = mode !== "staged" ? findGitHunk(working, line, version !== "working") : undefined
+    if (workingHunk) {
+      await applyGitHunk(context, workingHunk, false)
+      return
+    }
+    const staged = needStaged ? await getGitHunks(context, true) : []
+    const indexLine = version === "working" ? mapGitLine(working, line, true) : line
+    const stagedHunk = mode !== "unstaged" ? findGitHunk(staged, indexLine, false) : undefined
+    if (stagedHunk) {
+      await applyGitHunk(context, stagedHunk, true)
+      return
+    }
   }
   if (mode !== "staged" && (context.working?.status === Status.UNTRACKED || context.working?.status === Status.INTENT_TO_ADD)) {
     return setFileStaging(context, false, dirty)

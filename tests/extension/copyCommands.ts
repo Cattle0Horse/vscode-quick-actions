@@ -44,7 +44,8 @@ try {
     ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
     { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }
   )
-  const lines = createInterface({ input: clipboard.stdout })[Symbol.asyncIterator]()
+  const reader = createInterface({ input: clipboard.stdout })
+  const lines = reader[Symbol.asyncIterator]()
   let stderr = ""
   clipboard.stderr.on("data", (data) => {
     stderr += String(data)
@@ -61,6 +62,7 @@ try {
     assert.ok(data.effect === null || data.effect === 1, "Clipboard must not request move")
     return data.files
   }
+  let failed = false
   try {
     assert.equal((await lines.next()).value, "ready", stderr)
     await testGitBlameCommit(root, cases, copiedFiles)
@@ -100,8 +102,16 @@ try {
     await vscode.commands.executeCommand("quickActions.copyCurrentFile")
     assert.deepEqual(await copiedFiles(), [uri.fsPath])
     cases.push("copy-unavailable-file-preserves-clipboard")
+  } catch (error) {
+    failed = true
+    throw error
   } finally {
+    reader.close()
     clipboard.stdin.end()
-    assert.equal(await exited, 0, stderr)
+    const timer = setTimeout(() => {
+      clipboard.kill()
+    }, 5000)
+    const code = await exited.finally(() => clearTimeout(timer))
+    if (!failed) assert.equal(code, 0, stderr)
   }
 }

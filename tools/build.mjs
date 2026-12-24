@@ -38,6 +38,14 @@ if (flags.has("--watch")) {
       }
     ]
   })
+  let disposing = false
+  const dispose = () => {
+    if (disposing) return
+    disposing = true
+    void watcher.dispose().finally(() => process.exit(0))
+  }
+  process.once("SIGINT", dispose)
+  process.once("SIGTERM", dispose)
   await watcher.watch()
 } else {
   await build(options)

@@ -38,9 +38,8 @@ async function getWorkspaceRepositoryRoots(): Promise<string[]> {
   const folders = (vscode.workspace.workspaceFolders ?? []).filter((folder) => folder.uri.scheme === "file")
   if (!folders.length) return []
 
-  const repositories = await Promise.all(folders.map((folder) => findGitRoot(folder.uri.fsPath)))
+  const [repositories, api] = await Promise.all([Promise.all(folders.map((folder) => findGitRoot(folder.uri.fsPath))), getGitApi()])
   const roots = new Set<string>()
-  const api = await getGitApi()
   for (const { rootUri } of api?.repositories ?? []) {
     if (rootUri.scheme === "file" && vscode.workspace.getWorkspaceFolder(rootUri)) roots.add(rootUri.fsPath)
   }
