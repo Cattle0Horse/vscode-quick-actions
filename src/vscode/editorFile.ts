@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path"
 import * as vscode from "vscode"
-import { decodeGitGraphUri } from "./gitGraph.js"
+import { decodeGitGraphPath } from "../node/gitGraph.js"
 
 export const emptyDiffScheme = "quick-actions-empty"
 
@@ -70,8 +70,8 @@ function resolveResource(uri: vscode.Uri): EditorResource {
     }
   }
   if (uri.scheme !== "git") {
-    const file = decodeGitGraphUri(uri)
-    return { uri, file, source: file ? "gitGraph" : "other" }
+    const path = uri.scheme === "git-graph" ? decodeGitGraphPath(uri.query) : undefined
+    return { uri, file: path ? vscode.Uri.file(path) : undefined, source: path ? "gitGraph" : "other" }
   }
 
   // The Git provider's display path may end in .git; the query owns the source path.

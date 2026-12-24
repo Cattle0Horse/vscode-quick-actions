@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
-import { getEditorFile } from "../editorFile.js"
-import { getGitApi } from "../git.js"
-import { readGitFileState } from "../gitFileState.js"
+import { readGitFileState } from "../node/gitFileState.js"
+import { getEditorFile } from "../vscode/editorFile.js"
+import { getGitApi } from "../vscode/gitExtension.js"
 
 async function resolveConflictFile(source: vscode.Uri | undefined): Promise<vscode.Uri | undefined> {
   if (!source) return undefined

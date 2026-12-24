@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { isExactIgnoreRule, toggleExactIgnoreRule } from "../../src/gitIgnorePattern.js"
+import { isExactIgnoreRule, toggleExactIgnoreRule } from "../../src/node/gitIgnorePattern.js"
 
 test("isExactIgnoreRule distinguishes exact rules from globs, comments, negations, dirs, and basenames", () => {
   assert.equal(isExactIgnoreRule("/sub/file.txt", "sub/file.txt"), true)

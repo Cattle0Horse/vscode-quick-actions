@@ -1,7 +1,9 @@
+import { Status } from "../node/gitApi.js"
+import { readGitFileState, type GitFileState } from "../node/gitFileState.js"
+import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine } from "../node/gitPatch.js"
+import { enqueueGitWrite } from "../node/gitProcess.js"
 import { hasUnsavedChanges, type EditorFileContext, type EditorVersion } from "./editorFile.js"
-import { enqueueGitWrite, getGitApi, Status } from "./git.js"
-import { readGitFileState, type GitFileState } from "./gitFileState.js"
-import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine } from "./gitPatch.js"
+import { getGitApi } from "./gitExtension.js"
 
 type HunkPosition = { version: Exclude<EditorVersion, "empty" | "commit">; line: number }
 

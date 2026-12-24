@@ -1,7 +1,7 @@
 import { dirname, relative, sep } from "node:path"
 import * as vscode from "vscode"
+import { enqueueGitWrite, findGitRoot } from "../node/gitProcess.js"
 import { getEditorFile } from "./editorFile.js"
-import { enqueueGitWrite, findGitRoot } from "./git.js"
 
 interface CurrentGitFile {
   root: string

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import * as vscode from "vscode"
-import type { GitExtension } from "../../src/git.js"
+import type { GitExtension } from "../../src/node/gitApi.js"
 
 export async function testGitBlameCommit(root: string, cases: string[], copiedFiles?: () => Promise<string[]>): Promise<void> {
   const repository = vscode.Uri.file(join(root, "blame-commit"))

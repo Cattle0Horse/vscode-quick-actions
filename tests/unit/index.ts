@@ -1,4 +1,6 @@
 import "./gitDiff.test.js"
-import "./gitPatch.test.js"
+import "./gitFileState.test.js"
+import "./gitGraph.test.js"
 import "./gitIgnorePattern.test.js"
-import "./gitQueue.test.js"
+import "./gitPatch.test.js"
+import "./gitProcess.test.js"

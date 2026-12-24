@@ -7,12 +7,7 @@ import * as vscode from "vscode"
 import { testCopyCurrentFilePath } from "./copyCurrentFilePath.js"
 import { testGitBlameCommit } from "./gitBlameCommit.js"
 
-export async function testCopyCommands(root: string, cases: string[]): Promise<void> {
-  if (process.platform !== "win32" || process.arch !== "x64") {
-    await testGitBlameCommit(root, cases)
-    await testCopyCurrentFilePath(root, cases)
-    return
-  }
+async function withWindowsClipboardSnapshot(callback: (copiedFiles: () => Promise<string[]>) => Promise<void>): Promise<void> {
   // Materialize clipboard formats before replacing them; restore after the test.
   const script = `
 $ErrorActionPreference = 'Stop'
@@ -65,6 +60,46 @@ try {
   let failed = false
   try {
     assert.equal((await lines.next()).value, "ready", stderr)
+    await callback(copiedFiles)
+  } catch (error) {
+    failed = true
+    throw error
+  } finally {
+    reader.close()
+    clipboard.stdin.end()
+    const timer = setTimeout(() => {
+      clipboard.kill()
+    }, 5000)
+    const code = await exited.finally(() => clearTimeout(timer))
+    if (!failed) assert.equal(code, 0, stderr)
+  }
+}
+
+export async function testPackagedCopySmoke(root: string, cases: string[]): Promise<void> {
+  const uri = vscode.Uri.file(join(root, "packaged-smoke.txt"))
+  await writeFile(uri.fsPath, "packaged smoke\n")
+  if (process.platform === "win32" && process.arch === "x64") {
+    await withWindowsClipboardSnapshot(async (copiedFiles) => {
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false })
+      await vscode.commands.executeCommand("quickActions.copyCurrentFile")
+      assert.deepEqual(await copiedFiles(), [uri.fsPath])
+      cases.push("package-smoke-native-file-clipboard")
+    })
+  } else {
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false })
+    await vscode.commands.executeCommand("quickActions.copyCurrentFileName")
+    assert.equal(await vscode.env.clipboard.readText(), "packaged-smoke.txt")
+    cases.push("package-smoke-copy-file-name")
+  }
+}
+
+export async function testCopyCommands(root: string, cases: string[]): Promise<void> {
+  if (process.platform !== "win32" || process.arch !== "x64") {
+    await testGitBlameCommit(root, cases)
+    await testCopyCurrentFilePath(root, cases)
+    return
+  }
+  await withWindowsClipboardSnapshot(async (copiedFiles) => {
     await testGitBlameCommit(root, cases, copiedFiles)
     // Run text clipboard cases inside the native clipboard snapshot as well.
     await testCopyCurrentFilePath(root, cases)
@@ -102,16 +137,5 @@ try {
     await vscode.commands.executeCommand("quickActions.copyCurrentFile")
     assert.deepEqual(await copiedFiles(), [uri.fsPath])
     cases.push("copy-unavailable-file-preserves-clipboard")
-  } catch (error) {
-    failed = true
-    throw error
-  } finally {
-    reader.close()
-    clipboard.stdin.end()
-    const timer = setTimeout(() => {
-      clipboard.kill()
-    }, 5000)
-    const code = await exited.finally(() => clearTimeout(timer))
-    if (!failed) assert.equal(code, 0, stderr)
-  }
+  })
 }

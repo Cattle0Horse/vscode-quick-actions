@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises"
 import * as vscode from "vscode"
-import { getEditorFile } from "../editorFile.js"
+import { getEditorFile } from "../vscode/editorFile.js"
 
 export async function copyCurrentFile(): Promise<void> {
   if (vscode.env.remoteName) {

@@ -4,36 +4,16 @@ import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import * as vscode from "vscode"
-import type { GitExtension } from "../../src/git.js"
-import { testCopyCommands } from "./copyCommands.js"
+import type { GitExtension } from "../../src/node/gitApi.js"
+import { testCopyCommands, testPackagedCopySmoke } from "./copyCommands.js"
 import { testOpenDiffSourceFile } from "./openDiffSourceFile.js"
 import { testOpenRepositoryRoot } from "./openRepositoryRoot.js"
 import { testToggleGitFileFlags } from "./toggleGitFileFlags.js"
 import { testToggleGitStaging } from "./toggleGitStaging.js"
 
-export async function run(): Promise<void> {
-  const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath
-  const cases: string[] = []
-  const git = (directory: string, ...args: string[]) =>
-    execFileSync("git", ["-c", "core.hooksPath=", "-c", "commit.gpgsign=false", ...args], { cwd: directory, encoding: "utf8", windowsHide: true })
-  const api = (await vscode.extensions.getExtension<GitExtension>("vscode.git")!.activate()).getAPI(1)
-  const extension = vscode.extensions.getExtension("cattle-horse.vscode-quick-actions")!
-  await extension.activate()
-  const first = join(root, "first")
-  const second = join(root, "second")
-  for (const directory of [first, second]) {
-    await mkdir(directory)
-    git(directory, "init", "--initial-branch=main")
-    git(directory, "config", "user.name", "Sample Developer")
-    git(directory, "config", "user.email", "sample@example.invalid")
-    git(directory, "config", "core.autocrlf", "false")
-    await writeFile(join(directory, "sample.txt"), "base\n")
-    git(directory, "add", ".")
-    git(directory, "commit", "-m", "fixture")
-    assert.ok(await api.openRepository(vscode.Uri.file(directory)))
-  }
-  await testOpenRepositoryRoot(first, second, cases)
+const ALL_SUITES = ["repo", "diff", "flags", "copy", "source", "staging"] as const
 
+async function testOpenGitDiff(first: string, second: string, git: (directory: string, ...args: string[]) => string, cases: string[]): Promise<void> {
   const file = vscode.Uri.file(join(first, "sample.txt"))
   const show = async (uri: vscode.Uri) => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors")
@@ -190,13 +170,73 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand("quickActions.openGitDiff")
   assert.equal(vscode.window.tabGroups.activeTabGroup.tabs.length, 0)
   cases.push("no-editor")
+}
 
-  await testToggleGitFileFlags(root, api, cases)
-  await testCopyCommands(root, cases)
-  await testOpenDiffSourceFile(root, api, cases)
-  await testToggleGitStaging(root, api, cases)
+async function runPackageSmoke(root: string, first: string, extension: vscode.Extension<unknown>, cases: string[]): Promise<void> {
+  const pkg = extension.packageJSON as { contributes?: { commands?: Array<{ command: string }> } }
+  const declared = (pkg.contributes?.commands ?? []).map((item) => item.command)
+  const registered = new Set(await vscode.commands.getCommands(true))
+  assert.ok(declared.length > 0, "Packaged manifest must declare commands")
+  for (const command of declared) {
+    assert.ok(registered.has(command), `Command not registered from packaged VSIX: ${command}`)
+  }
+  cases.push("package-smoke-all-contributed-commands-registered")
+
+  const file = vscode.Uri.file(join(first, "sample.txt"))
+  await writeFile(file.fsPath, "packaged working\n")
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file), { preview: false })
+  await vscode.commands.executeCommand("quickActions.openGitDiff")
+  const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+  assert.ok(tab instanceof vscode.TabInputTextDiff, "Packaged openGitDiff must open diff editor")
+  assert.equal((await vscode.workspace.openTextDocument(tab.original)).getText(), "base\n")
+  assert.equal((await vscode.workspace.openTextDocument(tab.modified)).getText(), "packaged working\n")
+  cases.push("package-smoke-open-git-diff")
+
+  await testPackagedCopySmoke(root, cases)
+}
+
+export async function run(): Promise<void> {
+  const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath
+  const cases: string[] = []
+  const git = (directory: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "core.hooksPath=", "-c", "commit.gpgsign=false", ...args], { cwd: directory, encoding: "utf8", windowsHide: true })
+  const api = (await vscode.extensions.getExtension<GitExtension>("vscode.git")!.activate()).getAPI(1)
+  const extension = vscode.extensions.getExtension("cattle-horse.vscode-quick-actions")!
+  await extension.activate()
+  const first = join(root, "first")
+  const second = join(root, "second")
+  for (const directory of [first, second]) {
+    await mkdir(directory)
+    git(directory, "init", "--initial-branch=main")
+    git(directory, "config", "user.name", "Sample Developer")
+    git(directory, "config", "user.email", "sample@example.invalid")
+    git(directory, "config", "core.autocrlf", "false")
+    await writeFile(join(directory, "sample.txt"), "base\n")
+    git(directory, "add", ".")
+    git(directory, "commit", "-m", "fixture")
+    assert.ok(await api.openRepository(vscode.Uri.file(directory)))
+  }
+
+  const packageSmoke = process.env.QUICK_ACTIONS_PACKAGE_SMOKE === "1"
+  if (packageSmoke) {
+    await runPackageSmoke(root, first, extension, cases)
+  } else {
+    const requested = process.env.QUICK_ACTIONS_SUITES
+      ? process.env.QUICK_ACTIONS_SUITES.split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : [...ALL_SUITES]
+    const selected = new Set(requested)
+    if (selected.has("repo")) await testOpenRepositoryRoot(first, second, cases)
+    if (selected.has("diff")) await testOpenGitDiff(first, second, git, cases)
+    if (selected.has("flags")) await testToggleGitFileFlags(root, api, cases)
+    if (selected.has("copy")) await testCopyCommands(root, cases)
+    if (selected.has("source")) await testOpenDiffSourceFile(root, api, cases)
+    if (selected.has("staging")) await testToggleGitStaging(root, api, cases)
+  }
 
   const report = {
+    mode: packageSmoke ? "package-smoke" : process.env.QUICK_ACTIONS_SUITES ? "filtered" : "full",
     cases,
     vscodeVersion: vscode.version,
     bundleHash: createHash("sha256")

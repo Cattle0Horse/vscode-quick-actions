@@ -1,5 +1,5 @@
 import type { Uri } from "vscode"
-import { Status } from "./git.js"
+import { Status } from "./gitApi.js"
 import type { GitFileState } from "./gitFileState.js"
 
 export type DiffMode = "unstaged" | "head" | "staged" | "auto"

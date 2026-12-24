@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Uri } from "vscode"
-import { Status, type Change, type Repository } from "../../src/git.js"
-import { compareGitFile } from "../../src/gitDiff.js"
-import type { GitFileState } from "../../src/gitFileState.js"
+import { Status, type Change, type Repository } from "../../src/node/gitApi.js"
+import { compareGitFile } from "../../src/node/gitDiff.js"
+import type { GitFileState } from "../../src/node/gitFileState.js"
 
 function makeUri(path: string): Uri {
   return { fsPath: path, toString: () => `file://${path}` } as unknown as Uri

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { enqueueGitWrite, findGitRoot, runGit } from "../../src/git.js"
+import { disposeGitProcesses, enqueueGitWrite, findGitRoot, runGit } from "../../src/node/gitProcess.js"
 
 test("enqueueGitWrite serializes writes per repo, continues after rejection, and runs distinct repos concurrently", async () => {
   const events: string[] = []
@@ -73,6 +73,18 @@ test("runGit executes git commands in a repository and surfaces stderr on failur
     const status = await runGit("git", temp, ["status", "--porcelain"])
     assert.equal(status.toString("utf8").trim(), "")
     await assert.rejects(runGit("git", temp, ["not-a-real-subcommand"]), /is not a git command/i)
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+
+test("disposeGitProcesses terminates active git child processes cleanly", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "qa-dispose-git-"))
+  try {
+    execFileSync("git", ["init", "--initial-branch=main"], { cwd: temp, windowsHide: true })
+    const pending = runGit("git", temp, ["status", "--porcelain"])
+    disposeGitProcesses()
+    await assert.rejects(pending)
   } finally {
     await rm(temp, { recursive: true, force: true })
   }

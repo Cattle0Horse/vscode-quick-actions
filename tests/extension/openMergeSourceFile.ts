@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import * as vscode from "vscode"
-import type { GitAPI } from "../../src/git.js"
+import type { GitAPI } from "../../src/node/gitApi.js"
 
 export async function testOpenMergeSourceFile(root: string, api: GitAPI, cases: string[]): Promise<void> {
   const repo = join(root, "merge-source")

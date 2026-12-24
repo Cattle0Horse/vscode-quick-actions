@@ -1,9 +1,39 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
-import { findGitHunk, mapGitLine, type GitHunk } from "../../src/gitPatch.js"
+import type { Uri } from "vscode"
+import { Status, type Repository } from "../../src/node/gitApi.js"
+import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine, type GitHunk } from "../../src/node/gitPatch.js"
 
 function makeHunk(oldStart: number, oldCount: number, newStart: number, newCount: number): GitHunk {
   return { oldStart, oldCount, newStart, newCount, getPatch: () => Buffer.alloc(0) }
+}
+
+function makeUri(path: string): Uri {
+  return { fsPath: path, toString: () => `file://${path}` } as unknown as Uri
+}
+
+function makeGitRepo(root: string): { git: (...args: string[]) => Buffer; repository: Repository } {
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "core.hooksPath=", "-c", "commit.gpgsign=false", ...args], {
+      cwd: root,
+      windowsHide: true
+    })
+  const repository: Repository = {
+    rootUri: makeUri(root),
+    state: { workingTreeChanges: [], untrackedChanges: [], indexChanges: [], mergeChanges: [] },
+    status: async () => {},
+    add: async () => {},
+    revert: async () => {},
+    buffer: async (ref, path) => {
+      const rel = path.slice(root.length + 1).replaceAll("\\", "/")
+      return git("show", `${ref}:${rel}`)
+    }
+  }
+  return { git, repository }
 }
 
 test("findGitHunk matches range boundaries and zero-count insertions or deletions", () => {
@@ -59,4 +89,76 @@ test("mapGitLine maps forward and reverse across insertions, deletions, and shru
   // Floor at line 1.
   assert.equal(mapGitLine([makeHunk(1, 5, 1, 0)], 2, false), 1)
   assert.equal(mapGitLine([makeHunk(1, 0, 1, 5)], 0, true), 1)
+})
+
+test("getGitHunks and applyGitHunk stage one hunk with raw bytes, CRLF, and missing final newline preserved", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "qa-patch-bytes-"))
+  try {
+    const { git, repository } = makeGitRepo(temp)
+    git("init", "--initial-branch=main")
+    git("config", "user.name", "Sample")
+    git("config", "user.email", "sample@example.invalid")
+    git("config", "core.autocrlf", "false")
+
+    const file = join(temp, "bytes.txt")
+    const legacyByte = Buffer.from([0x80, 0xff])
+    const base = Buffer.concat([Buffer.from("line1\r\nline2\r\n"), legacyByte, Buffer.from("\r\nline4\r\nline5")])
+    await writeFile(file, base)
+    git("add", "bytes.txt")
+    git("commit", "-m", "base")
+
+    const modified = Buffer.concat([Buffer.from("line1-changed\r\nline2\r\n"), legacyByte, Buffer.from("\r\nline4\r\nline5-changed")])
+    await writeFile(file, modified)
+
+    const context = { repository, uri: makeUri(file), gitPath: "git" }
+    const hunks = await getGitHunks(context, false)
+    assert.equal(hunks.length, 2)
+
+    await applyGitHunk(context, hunks[0]!, false)
+    const staged = git("show", ":bytes.txt")
+    const expectedStaged = Buffer.concat([Buffer.from("line1-changed\r\nline2\r\n"), legacyByte, Buffer.from("\r\nline4\r\nline5")])
+    assert.ok(staged.equals(expectedStaged))
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+
+test("getGitHunks and applyGitHunk unstage one content hunk on a staged rename without reverting the rename", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "qa-patch-rename-"))
+  try {
+    const { git, repository } = makeGitRepo(temp)
+    git("init", "--initial-branch=main")
+    git("config", "user.name", "Sample")
+    git("config", "user.email", "sample@example.invalid")
+    git("config", "core.autocrlf", "false")
+
+    const oldFile = join(temp, "before.txt")
+    const newFile = join(temp, "中文 after.txt")
+    const baseLines = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"].join("\n") + "\n"
+    await writeFile(oldFile, baseLines)
+    git("add", "before.txt")
+    git("commit", "-m", "base")
+
+    git("mv", "before.txt", "中文 after.txt")
+    const changedLines = ["a1-edit", "a2", "a3", "a4", "a5", "a6", "a7", "a8-edit"].join("\n") + "\n"
+    await writeFile(newFile, changedLines)
+    git("add", "中文 after.txt")
+
+    const context = {
+      repository,
+      uri: makeUri(newFile),
+      staged: { uri: makeUri(newFile), originalUri: makeUri(oldFile), status: Status.INDEX_RENAMED },
+      gitPath: "git"
+    }
+    const stagedHunks = await getGitHunks(context, true)
+    assert.equal(stagedHunks.length, 2)
+
+    await applyGitHunk(context, stagedHunks[0]!, true)
+    const status = git("status", "--porcelain", "-z").toString("utf8")
+    assert.ok(status.includes("R"), `rename should stay staged, got: ${status}`)
+    const indexAfter = git("show", ":中文 after.txt").toString("utf8")
+    assert.equal(indexAfter, ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8-edit"].join("\n") + "\n")
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
 })

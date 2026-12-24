@@ -1,9 +1,9 @@
 import { basename } from "node:path"
 import * as vscode from "vscode"
-import { emptyDiffScheme, getEditorFile, hasUnsavedChanges } from "../editorFile.js"
-import { getGitApi } from "../git.js"
-import { compareGitFile, type DiffMode } from "../gitDiff.js"
-import { readGitFileState } from "../gitFileState.js"
+import { compareGitFile, type DiffMode } from "../node/gitDiff.js"
+import { readGitFileState } from "../node/gitFileState.js"
+import { emptyDiffScheme, getEditorFile, hasUnsavedChanges } from "../vscode/editorFile.js"
+import { getGitApi } from "../vscode/gitExtension.js"
 
 const labels = { unstaged: "未暂存", head: "HEAD", staged: "已暂存" }
 

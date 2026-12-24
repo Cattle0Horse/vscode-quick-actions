@@ -1,6 +1,7 @@
 import { Uri } from "vscode"
-import { withCurrentGitFile, type GitFileOutcome } from "../currentGitFile.js"
-import { getGitApi, runGit } from "../git.js"
+import { runGit } from "../node/gitProcess.js"
+import { withCurrentGitFile, type GitFileOutcome } from "../vscode/currentGitFile.js"
+import { getGitApi } from "../vscode/gitExtension.js"
 
 export function toggleGitSkipWorktree(): Promise<void> {
   return withCurrentGitFile("切换 skip-worktree 失败", async ({ root, relativePath }): Promise<GitFileOutcome> => {

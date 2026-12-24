@@ -10,8 +10,8 @@ import { toggleGitFileStaging } from "./commands/toggleGitFileStaging.js"
 import { toggleGitHunkStaging } from "./commands/toggleGitHunkStaging.js"
 import { toggleGitIgnore } from "./commands/toggleGitIgnore.js"
 import { toggleGitSkipWorktree } from "./commands/toggleGitSkipWorktree.js"
-import { emptyDiffScheme } from "./editorFile.js"
-import { disposeGitProcesses } from "./git.js"
+import { disposeGitProcesses } from "./node/gitProcess.js"
+import { emptyDiffScheme } from "./vscode/editorFile.js"
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push({ dispose: disposeGitProcesses })

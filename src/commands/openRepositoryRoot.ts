@@ -1,7 +1,8 @@
 import { basename, dirname } from "node:path"
 import * as vscode from "vscode"
-import { getEditorFile } from "../editorFile.js"
-import { findGitRoot, getGitApi } from "../git.js"
+import { findGitRoot } from "../node/gitProcess.js"
+import { getEditorFile } from "../vscode/editorFile.js"
+import { getGitApi } from "../vscode/gitExtension.js"
 
 export async function openRepositoryRoot(): Promise<void> {
   if (vscode.env.remoteName) {

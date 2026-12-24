@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
-import { getEditorFile } from "../editorFile.js"
-import { runGitStaging, toggleFileStaging } from "../gitStaging.js"
+import { getEditorFile } from "../vscode/editorFile.js"
+import { runGitStaging, toggleFileStaging } from "../vscode/gitStaging.js"
 
 export async function toggleGitFileStaging(): Promise<void> {
   try {

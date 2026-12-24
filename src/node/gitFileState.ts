@@ -1,5 +1,5 @@
 import type { Uri } from "vscode"
-import type { Change, GitAPI, Repository } from "./git.js"
+import type { Change, GitAPI, Repository } from "./gitApi.js"
 
 export interface GitFileState {
   repository: Repository

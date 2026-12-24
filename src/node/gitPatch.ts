@@ -1,8 +1,9 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
-import { runGit, Status } from "./git.js"
+import { Status } from "./gitApi.js"
 import type { GitFileState } from "./gitFileState.js"
+import { runGit } from "./gitProcess.js"
 
 type PatchFile = Pick<GitFileState, "repository" | "uri" | "staged"> & { gitPath: string }
 

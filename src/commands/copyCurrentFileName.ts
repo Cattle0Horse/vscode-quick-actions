@@ -1,6 +1,6 @@
 import { basename } from "node:path"
 import * as vscode from "vscode"
-import { getEditorFile } from "../editorFile.js"
+import { getEditorFile } from "../vscode/editorFile.js"
 
 export async function copyCurrentFileName(): Promise<void> {
   try {

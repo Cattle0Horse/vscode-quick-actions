@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path"
 import * as vscode from "vscode"
-import type { GitExtension } from "../../src/git.js"
+import type { GitExtension } from "../../src/node/gitApi.js"
 
 export async function testCopyGitFilePath(root: string, cases: string[]): Promise<void> {
   const repo = join(root, "copy-git-path")

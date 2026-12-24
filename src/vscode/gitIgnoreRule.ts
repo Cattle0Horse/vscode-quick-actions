@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto"
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { Uri } from "vscode"
+import { toggleExactIgnoreRule } from "../node/gitIgnorePattern.js"
 import { withCurrentGitFile, type GitFileOutcome } from "./currentGitFile.js"
 import { hasUnsavedChanges } from "./editorFile.js"
-import { toggleExactIgnoreRule } from "./gitIgnorePattern.js"
 
 export function toggleGitIgnoreRule(destination: ".gitignore" | ".git/info/exclude"): Promise<void> {
   return withCurrentGitFile("切换 " + destination + " 规则失败", async ({ root, relativePath, hasGitDirectory }): Promise<GitFileOutcome> => {
