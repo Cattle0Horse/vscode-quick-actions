@@ -75,82 +75,87 @@ export async function run(): Promise<void> {
       return data.content ?? ""
     }
   })
-  const gitGraphUri = (filePath: string, content: string) =>
-    vscode.Uri.file("file").with({
-      scheme: "git-graph",
-      query: Buffer.from(JSON.stringify({ repo: first, filePath, commit: "fixture", exists: true, content })).toString("base64")
+  try {
+    const gitGraphUri = (filePath: string, content: string) =>
+      vscode.Uri.file("file").with({
+        scheme: "git-graph",
+        query: Buffer.from(JSON.stringify({ repo: first, filePath, commit: "fixture", exists: true, content })).toString("base64")
+      })
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors")
+    await vscode.commands.executeCommand("vscode.diff", gitGraphUri("sample.txt", "historical\n"), gitGraphUri("sample.txt", "historical changed\n"), "Git Graph fixture", {
+      preview: false
     })
-  await vscode.commands.executeCommand("workbench.action.closeAllEditors")
-  await vscode.commands.executeCommand("vscode.diff", gitGraphUri("sample.txt", "historical\n"), gitGraphUri("sample.txt", "historical changed\n"), "Git Graph fixture", { preview: false })
-  await vscode.commands.executeCommand("quickActions.openGitDiff")
-  const gitGraphTab = vscode.window.tabGroups.activeTabGroup.activeTab?.input
-  assert.ok(gitGraphTab instanceof vscode.TabInputTextDiff)
-  assert.equal((await vscode.workspace.openTextDocument(gitGraphTab.original)).getText(), "base\n")
-  assert.equal((await vscode.workspace.openTextDocument(gitGraphTab.modified)).getText(), "working\n")
-  cases.push("git-graph-historical-diff-uses-working-file")
+    await vscode.commands.executeCommand("quickActions.openGitDiff")
+    const gitGraphTab = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+    assert.ok(gitGraphTab instanceof vscode.TabInputTextDiff)
+    assert.equal((await vscode.workspace.openTextDocument(gitGraphTab.original)).getText(), "base\n")
+    assert.equal((await vscode.workspace.openTextDocument(gitGraphTab.modified)).getText(), "working\n")
+    cases.push("git-graph-historical-diff-uses-working-file")
 
-  await writeFile(file.fsPath, "working again\n")
-  await checkDiff(file, "working\n", "working again\n", "unstaged-before-staged")
-  await checkDiff(file, "working\n", "working again\n", "explicit-unstaged", "quickActions.openUnstagedDiff")
-  await checkDiff(file, "base\n", "working\n", "explicit-staged-excludes-working", "quickActions.openStagedDiff")
-  await checkDiff(file, "base\n", "working again\n", "head-includes-staged-and-working", "quickActions.openHeadDiff")
-  await reset()
+    await writeFile(file.fsPath, "working again\n")
+    await checkDiff(file, "working\n", "working again\n", "unstaged-before-staged")
+    await checkDiff(file, "working\n", "working again\n", "explicit-unstaged", "quickActions.openUnstagedDiff")
+    await checkDiff(file, "base\n", "working\n", "explicit-staged-excludes-working", "quickActions.openStagedDiff")
+    await checkDiff(file, "base\n", "working again\n", "head-includes-staged-and-working", "quickActions.openHeadDiff")
+    await reset()
 
-  const editor = await show(file)
-  await editor.edit((edit) => edit.insert(new vscode.Position(1, 0), "unsaved\n"))
-  await vscode.commands.executeCommand("quickActions.openGitDiff")
-  const dirtyTab = vscode.window.tabGroups.activeTabGroup.activeTab?.input
-  assert.ok(dirtyTab instanceof vscode.TabInputTextDiff)
-  assert.equal((await vscode.workspace.openTextDocument(dirtyTab.original)).getText(), "base\n")
-  assert.equal((await vscode.workspace.openTextDocument(dirtyTab.modified)).getText(), "base\nunsaved\n")
-  assert.equal(await readFile(file.fsPath, "utf8"), "base\n")
-  assert.equal(git(first, "show", ":sample.txt"), "base\n")
-  cases.push("unsaved-buffer-without-saving-or-staging")
-  await vscode.commands.executeCommand("quickActions.openHeadDiff")
-  const dirtyHead = vscode.window.tabGroups.activeTabGroup.activeTab?.input
-  assert.ok(dirtyHead instanceof vscode.TabInputTextDiff)
-  assert.equal((await vscode.workspace.openTextDocument(dirtyHead.modified)).getText(), "base\nunsaved\n")
-  cases.push("head-includes-unsaved-buffer")
-  await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor")
-  // Revert the source document explicitly if the diff command only closed its tab.
-  const source = vscode.workspace.textDocuments.find((document) => document.uri.toString() === file.toString())
-  if (source?.isDirty) {
-    await vscode.window.showTextDocument(source)
-    await vscode.commands.executeCommand("workbench.action.files.revert")
+    const editor = await show(file)
+    await editor.edit((edit) => edit.insert(new vscode.Position(1, 0), "unsaved\n"))
+    await vscode.commands.executeCommand("quickActions.openGitDiff")
+    const dirtyTab = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+    assert.ok(dirtyTab instanceof vscode.TabInputTextDiff)
+    assert.equal((await vscode.workspace.openTextDocument(dirtyTab.original)).getText(), "base\n")
+    assert.equal((await vscode.workspace.openTextDocument(dirtyTab.modified)).getText(), "base\nunsaved\n")
+    assert.equal(await readFile(file.fsPath, "utf8"), "base\n")
+    assert.equal(git(first, "show", ":sample.txt"), "base\n")
+    cases.push("unsaved-buffer-without-saving-or-staging")
+    await vscode.commands.executeCommand("quickActions.openHeadDiff")
+    const dirtyHead = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+    assert.ok(dirtyHead instanceof vscode.TabInputTextDiff)
+    assert.equal((await vscode.workspace.openTextDocument(dirtyHead.modified)).getText(), "base\nunsaved\n")
+    cases.push("head-includes-unsaved-buffer")
+    await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor")
+    // Revert the source document explicitly if the diff command only closed its tab.
+    const source = vscode.workspace.textDocuments.find((document) => document.uri.toString() === file.toString())
+    if (source?.isDirty) {
+      await vscode.window.showTextDocument(source)
+      await vscode.commands.executeCommand("workbench.action.files.revert")
+    }
+    await reset()
+
+    const added = vscode.Uri.file(join(first, "new file 中文.txt"))
+    await writeFile(added.fsPath, "new\n")
+    await checkDiff(added, "", "new\n", "untracked-unicode-path")
+    git(first, "add", "--", added.fsPath)
+    await checkDiff(added, "", "new\n", "staged-addition")
+    await checkDiff(added, "", "new\n", "head-addition", "quickActions.openHeadDiff")
+    await reset()
+
+    git(first, "mv", "sample.txt", "renamed.txt")
+    const renamed = vscode.Uri.file(join(first, "renamed.txt"))
+    await checkDiff(renamed, "base\n", "base\n", "staged-rename")
+    await writeFile(renamed.fsPath, "renamed working\n")
+    await checkDiff(renamed, "base\n", "renamed working\n", "renamed-with-unstaged-edit")
+    await checkDiff(renamed, "base\n", "renamed working\n", "head-rename", "quickActions.openHeadDiff")
+
+    const historical = gitGraphUri("sample.txt", "base\n")
+    await show(historical)
+    await vscode.commands.executeCommand("quickActions.openHeadDiff")
+    const historicalDiff = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+    assert.ok(historicalDiff instanceof vscode.TabInputTextDiff)
+    assert.equal(historicalDiff.modified.toString(), renamed.toString())
+    assert.equal((await vscode.workspace.openTextDocument(historicalDiff.original)).getText(), "base\n")
+    assert.equal((await vscode.workspace.openTextDocument(historicalDiff.modified)).getText(), "renamed working\n")
+    assert.equal(git(first, "show", ":renamed.txt"), "base\n")
+    await show(historical)
+    await vscode.commands.executeCommand("quickActions.toggleGitFileStaging")
+    assert.equal(git(first, "show", ":renamed.txt"), "renamed working\n")
+    assert.equal(git(first, "diff", "--name-only"), "")
+    assert.equal(await readFile(renamed.fsPath, "utf8"), "renamed working\n")
+    cases.push("historical-old-path-diffs-and-stages-renamed-file")
+  } finally {
+    gitGraphProvider.dispose()
   }
-  await reset()
-
-  const added = vscode.Uri.file(join(first, "new file 中文.txt"))
-  await writeFile(added.fsPath, "new\n")
-  await checkDiff(added, "", "new\n", "untracked-unicode-path")
-  git(first, "add", "--", added.fsPath)
-  await checkDiff(added, "", "new\n", "staged-addition")
-  await checkDiff(added, "", "new\n", "head-addition", "quickActions.openHeadDiff")
-  await reset()
-
-  git(first, "mv", "sample.txt", "renamed.txt")
-  const renamed = vscode.Uri.file(join(first, "renamed.txt"))
-  await checkDiff(renamed, "base\n", "base\n", "staged-rename")
-  await writeFile(renamed.fsPath, "renamed working\n")
-  await checkDiff(renamed, "base\n", "renamed working\n", "renamed-with-unstaged-edit")
-  await checkDiff(renamed, "base\n", "renamed working\n", "head-rename", "quickActions.openHeadDiff")
-
-  const historical = gitGraphUri("sample.txt", "base\n")
-  await show(historical)
-  await vscode.commands.executeCommand("quickActions.openHeadDiff")
-  const historicalDiff = vscode.window.tabGroups.activeTabGroup.activeTab?.input
-  assert.ok(historicalDiff instanceof vscode.TabInputTextDiff)
-  assert.equal(historicalDiff.modified.toString(), renamed.toString())
-  assert.equal((await vscode.workspace.openTextDocument(historicalDiff.original)).getText(), "base\n")
-  assert.equal((await vscode.workspace.openTextDocument(historicalDiff.modified)).getText(), "renamed working\n")
-  assert.equal(git(first, "show", ":renamed.txt"), "base\n")
-  await show(historical)
-  await vscode.commands.executeCommand("quickActions.toggleGitFileStaging")
-  assert.equal(git(first, "show", ":renamed.txt"), "renamed working\n")
-  assert.equal(git(first, "diff", "--name-only"), "")
-  assert.equal(await readFile(renamed.fsPath, "utf8"), "renamed working\n")
-  cases.push("historical-old-path-diffs-and-stages-renamed-file")
-  gitGraphProvider.dispose()
   await reset()
 
   await show(file)

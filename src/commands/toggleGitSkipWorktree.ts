@@ -27,6 +27,9 @@ export function toggleGitSkipWorktree(): Promise<void> {
     const wasSkipped = entry.startsWith("S ")
     await runGit(api.git.path, root, ["update-index", wasSkipped ? "--no-skip-worktree" : "--skip-worktree", "--", relativePath])
     vscode.window.setStatusBarMessage(wasSkipped ? "已取消 skip-worktree" : "已设置 skip-worktree", 3000)
-    await api.getRepository(vscode.Uri.file(root))?.status()
+    void api
+      .getRepository(vscode.Uri.file(root))
+      ?.status()
+      .catch(() => {})
   })
 }

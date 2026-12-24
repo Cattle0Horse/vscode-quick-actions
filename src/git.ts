@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process"
+import { execFile, type ChildProcess } from "node:child_process"
 import { lstat } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { extensions, type Uri } from "vscode"
@@ -66,13 +66,30 @@ export async function findGitRoot(directory: string): Promise<{ root: string; ha
   }
 }
 
+const gitTimeoutMs = 30_000
+const activeGitProcesses = new Set<ChildProcess>()
+
+export function disposeGitProcesses(): void {
+  for (const child of activeGitProcesses) child.kill()
+  activeGitProcesses.clear()
+}
+
 export function runGit(gitPath: string, cwd: string, args: string[], input?: Buffer): Promise<Buffer> {
   const isNoIndexDiff = args[0] === "diff" && args.includes("--no-index")
   return new Promise((resolve, reject) => {
-    const child = execFile(gitPath, ["--literal-pathspecs", ...args], { cwd, encoding: "buffer", windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error && !(isNoIndexDiff && error.code === 1)) reject(new Error(stderr.toString("utf8").trim() || error.message))
-      else resolve(stdout)
-    })
+    const child = execFile(
+      gitPath,
+      ["--literal-pathspecs", ...args],
+      { cwd, encoding: "buffer", windowsHide: true, maxBuffer: 32 * 1024 * 1024, timeout: gitTimeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      (error, stdout, stderr) => {
+        activeGitProcesses.delete(child)
+        if (error && !(isNoIndexDiff && error.code === 1)) {
+          const message = stderr.toString("utf8").trim()
+          reject(new Error(error.killed && !message ? "Git 命令执行超时。" : message || error.message))
+        } else resolve(stdout)
+      }
+    )
+    activeGitProcesses.add(child)
     child.stdin?.on("error", () => {})
     child.stdin?.end(input)
   })

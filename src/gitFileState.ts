@@ -16,7 +16,8 @@ export async function readGitFileState(api: GitAPI, source: Uri): Promise<GitFil
   await repository.status()
   const { workingTreeChanges, untrackedChanges, indexChanges, mergeChanges } = repository.state
   const path = source.toString()
-  const rename = [...workingTreeChanges, ...indexChanges].find((change) => change.originalUri.toString() === path && change.uri.toString() !== path)
+  const isRename = (change: Change) => change.originalUri.toString() === path && change.uri.toString() !== path
+  const rename = workingTreeChanges.find(isRename) ?? indexChanges.find(isRename)
   const uri = rename?.uri ?? source
   const currentPath = uri.toString()
   const matches = (change: Change) => change.uri.toString() === currentPath
