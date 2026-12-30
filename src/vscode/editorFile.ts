@@ -54,9 +54,13 @@ export function getEditorFile(): EditorFileContext | undefined {
   }
 }
 
-export function hasUnsavedChanges(uri: vscode.Uri): boolean {
+export function findUnsavedDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
   const path = uri.toString()
-  return vscode.workspace.textDocuments.some((document) => document.isDirty && document.uri.toString() === path)
+  return vscode.workspace.textDocuments.find((document) => document.isDirty && document.uri.toString() === path)
+}
+
+export function hasUnsavedChanges(uri: vscode.Uri): boolean {
+  return Boolean(findUnsavedDocument(uri))
 }
 
 function resolveResource(uri: vscode.Uri): EditorResource {

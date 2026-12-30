@@ -197,6 +197,58 @@ export async function testToggleGitStaging(root: string, api: GitAPI, cases: str
   await show()
   await vscode.commands.executeCommand("workbench.action.files.revert")
 
+  // Double-invoking hunk staging within 3s on a dirty buffer saves and stages only the cursor hunk;
+  // editing the buffer in between invalidates the armed confirmation.
+  await prepare(base)
+  const dirtyHunk = await show(source, 5)
+  await vscode.commands.executeCommand("workbench.action.files.revert")
+  assert.equal(dirtyHunk.document.getText(), base)
+  await dirtyHunk.edit((edit) => {
+    edit.replace(new vscode.Range(5, 0, 5, "fixture line 5".length), "changed line 5")
+    edit.replace(new vscode.Range(30, 0, 30, "fixture line 30".length), "changed line 30")
+  })
+  dirtyHunk.selection = new vscode.Selection(5, 0, 5, 0)
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.ok(dirtyHunk.document.isDirty)
+  await check(base, base, "toggle-hunk-first-press-arms-without-saving")
+
+  await dirtyHunk.edit((edit) => edit.replace(new vscode.Range(60, 0, 60, "fixture line 60".length), "changed line 60"))
+  dirtyHunk.selection = new vscode.Selection(5, 0, 5, 0)
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.ok(dirtyHunk.document.isDirty)
+  await check(base, base, "toggle-hunk-buffer-edit-resets-save-confirmation")
+
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.equal(dirtyHunk.document.isDirty, false)
+  await check(changed(5), changed(5, 30, 60), "toggle-hunk-second-press-saves-and-stages-cursor-hunk")
+
+  // Double-invoking file staging within 3s on a dirty buffer saves and stages the file.
+  await prepare(base)
+  const dirtyFile = await show(source, 5)
+  await vscode.commands.executeCommand("workbench.action.files.revert")
+  assert.equal(dirtyFile.document.getText(), base)
+  await dirtyFile.edit((edit) => edit.replace(new vscode.Range(5, 0, 5, "fixture line 5".length), "changed line 5"))
+  await vscode.commands.executeCommand(fileCommand)
+  assert.ok(dirtyFile.document.isDirty)
+  await check(base, base, "toggle-file-first-press-arms-without-saving")
+  await vscode.commands.executeCommand(fileCommand)
+  assert.equal(dirtyFile.document.isDirty, false)
+  await check(changed(5), changed(5), "toggle-file-second-press-saves-and-stages-file")
+
+  // Confirmed file staging must keep staging intent even if saved content matches index (never flips to unstage).
+  await prepare(changed(5))
+  const dirtyNoDiff = await show(source, 5)
+  await vscode.commands.executeCommand("workbench.action.files.revert")
+  assert.equal(dirtyNoDiff.document.getText(), changed(5))
+  await dirtyNoDiff.edit((edit) => edit.insert(new vscode.Position(0, 0), "temp\n"))
+  await dirtyNoDiff.edit((edit) => edit.delete(new vscode.Range(0, 0, 1, 0)))
+  assert.ok(dirtyNoDiff.document.isDirty)
+  await vscode.commands.executeCommand(fileCommand)
+  assert.ok(dirtyNoDiff.document.isDirty)
+  await vscode.commands.executeCommand(fileCommand)
+  assert.equal(dirtyNoDiff.document.isDirty, false)
+  await check(changed(5), changed(5), "toggle-file-confirmed-save-matching-index-does-not-unstage")
+
   await prepare(base, changed(5))
   const graph = vscode.Uri.file("file.json").with({
     scheme: "git-graph",

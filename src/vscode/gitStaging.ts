@@ -1,16 +1,28 @@
-import { Status } from "../node/gitApi.js"
+import * as vscode from "vscode"
+import { Status, type GitAPI } from "../node/gitApi.js"
 import { readGitFileState, type GitFileState } from "../node/gitFileState.js"
 import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine } from "../node/gitPatch.js"
 import { enqueueGitWrite } from "../node/gitProcess.js"
-import { hasUnsavedChanges, type EditorFileContext, type EditorVersion } from "./editorFile.js"
+import { SaveConfirmationGate } from "../node/saveConfirmation.js"
+import { findUnsavedDocument, hasUnsavedChanges, type EditorFileContext, type EditorVersion } from "./editorFile.js"
 import { getGitApi } from "./gitExtension.js"
 
 type HunkPosition = { version: Exclude<EditorVersion, "empty" | "commit">; line: number }
 
+type StagingCommand = "file" | "hunk"
+
 interface StagingContext extends GitFileState {
+  api: GitAPI
   gitPath: string
   mode: "auto" | "unstaged" | "staged"
   position?: HunkPosition
+  focusedUri?: string
+}
+
+const saveConfirmation = new SaveConfirmationGate()
+
+export function clearPendingSaveConfirmation(): void {
+  saveConfirmation.clear()
 }
 
 export async function runGitStaging(editor: EditorFileContext | undefined, action: (context: StagingContext, dirty: boolean) => Promise<string | undefined>): Promise<string | undefined> {
@@ -49,17 +61,61 @@ export async function runGitStaging(editor: EditorFileContext | undefined, actio
       if (version !== "working" && version !== "index") version = undefined
     }
     const position = version && version !== "commit" && line !== undefined ? { version, line } : undefined
-    return action({ ...file, gitPath: api.git.path, mode, position }, hasUnsavedChanges(file.uri))
+    return action({ ...file, api, gitPath: api.git.path, mode, position, focusedUri: editor?.current.uri.toString() }, hasUnsavedChanges(file.uri))
   })
+}
+
+async function confirmAndSaveDirtyDocument(command: StagingCommand, context: StagingContext): Promise<{ context: StagingContext } | { message: string }> {
+  const dirtyDocument = findUnsavedDocument(context.uri)
+  if (!dirtyDocument) {
+    saveConfirmation.clear()
+    return { context }
+  }
+
+  const confirmed = saveConfirmation.confirmOrArm({
+    command,
+    uri: context.uri.toString(),
+    version: dirtyDocument.version
+  })
+  if (!confirmed) {
+    return {
+      message: command === "file" ? "当前文件有未保存编辑，3 秒内再次执行将保存并暂存。" : "当前文件有未保存编辑，3 秒内再次执行将保存并切换 Git 块暂存状态。"
+    }
+  }
+
+  const saved = await dirtyDocument.save()
+  if (!saved || hasUnsavedChanges(context.uri)) {
+    return { message: "保存当前文件失败，未修改 Git 暂存状态。" }
+  }
+
+  const refreshed = await readGitFileState(context.api, context.uri)
+  if (!refreshed) return { message: "当前文件不属于已打开的 Git 仓库。" }
+  if (refreshed.conflict) return { message: "当前文件存在合并冲突，请先通过源代码管理处理冲突。" }
+
+  let position = context.position
+  const activeEditor = vscode.window.activeTextEditor
+  // Re-read cursor line after save in case save participants (e.g., format-on-save) shifted lines.
+  if (position && context.focusedUri && activeEditor?.document.uri.toString() === context.focusedUri) {
+    position = { ...position, line: activeEditor.selection.active.line + 1 }
+  }
+
+  return { context: { ...context, ...refreshed, position } }
 }
 
 export async function toggleFileStaging(context: StagingContext, dirty: boolean): Promise<string | undefined> {
   const unstage = context.mode === "staged" || (context.mode === "auto" && !context.working && !dirty)
-  return setFileStaging(context, unstage, dirty)
+  if (!unstage && dirty) {
+    const resolved = await confirmAndSaveDirtyDocument("file", context)
+    if ("message" in resolved) return resolved.message
+    // Keep staging intent after confirmed save; never flip to unstage if saved content matches index.
+    return setFileStaging(resolved.context, false)
+  }
+
+  saveConfirmation.clear()
+  return setFileStaging(context, unstage)
 }
 
-async function setFileStaging({ working, staged, repository }: GitFileState, unstage: boolean, dirty: boolean): Promise<string | undefined> {
-  if (!unstage && dirty) return "当前文件有未保存编辑，请先保存后再暂存。"
+async function setFileStaging({ working, staged, repository }: GitFileState, unstage: boolean): Promise<string | undefined> {
   const change = unstage ? staged : working
   if (!change) return "当前文件没有可切换的 Git 修改。"
 
@@ -72,44 +128,52 @@ async function setFileStaging({ working, staged, repository }: GitFileState, uns
 
 export async function toggleHunkStaging(context: StagingContext, dirty: boolean): Promise<string | undefined> {
   if (!context.position) return "请在工作区文件、当前未暂存差异或已暂存文本视图中定位 Git 块。"
-  const {
-    mode,
-    position: { version, line }
-  } = context
-  if (mode !== "staged" && dirty) return "当前文件有未保存编辑，请先保存后再切换 Git 块暂存状态。"
 
-  const needWorking = mode !== "staged" && Boolean(context.working) && context.working?.status !== Status.UNTRACKED
-  const needStaged = mode !== "unstaged" && Boolean(context.staged)
+  let current = context
+  if (current.mode !== "staged" && dirty) {
+    const resolved = await confirmAndSaveDirtyDocument("hunk", current)
+    if ("message" in resolved) return resolved.message
+    current = resolved.context
+  } else {
+    saveConfirmation.clear()
+  }
+
+  const { mode, position } = current
+  if (!position) return "请在工作区文件、当前未暂存差异或已暂存文本视图中定位 Git 块。"
+  const { version, line } = position
+
+  const needWorking = mode !== "staged" && Boolean(current.working) && current.working?.status !== Status.UNTRACKED
+  const needStaged = mode !== "unstaged" && Boolean(current.staged)
   if (version === "head") {
-    const [working, staged] = await Promise.all([needWorking ? getGitHunks(context, false) : [], needStaged ? getGitHunks(context, true) : []])
+    const [working, staged] = await Promise.all([needWorking ? getGitHunks(current, false) : [], needStaged ? getGitHunks(current, true) : []])
     const indexLine = mapGitLine(staged, line, false)
     const workingHunk = mode !== "staged" ? findGitHunk(working, indexLine, true) : undefined
     if (workingHunk) {
-      await applyGitHunk(context, workingHunk, false)
+      await applyGitHunk(current, workingHunk, false)
       return
     }
     const stagedHunk = mode !== "unstaged" ? findGitHunk(staged, line, true) : undefined
     if (stagedHunk) {
-      await applyGitHunk(context, stagedHunk, true)
+      await applyGitHunk(current, stagedHunk, true)
       return
     }
   } else {
-    const working = needWorking ? await getGitHunks(context, false) : []
+    const working = needWorking ? await getGitHunks(current, false) : []
     const workingHunk = mode !== "staged" ? findGitHunk(working, line, version !== "working") : undefined
     if (workingHunk) {
-      await applyGitHunk(context, workingHunk, false)
+      await applyGitHunk(current, workingHunk, false)
       return
     }
-    const staged = needStaged ? await getGitHunks(context, true) : []
+    const staged = needStaged ? await getGitHunks(current, true) : []
     const indexLine = version === "working" ? mapGitLine(working, line, true) : line
     const stagedHunk = mode !== "unstaged" ? findGitHunk(staged, indexLine, false) : undefined
     if (stagedHunk) {
-      await applyGitHunk(context, stagedHunk, true)
+      await applyGitHunk(current, stagedHunk, true)
       return
     }
   }
-  if (mode !== "staged" && (context.working?.status === Status.UNTRACKED || context.working?.status === Status.INTENT_TO_ADD)) {
-    return setFileStaging(context, false, dirty)
+  if (mode !== "staged" && (current.working?.status === Status.UNTRACKED || current.working?.status === Status.INTENT_TO_ADD)) {
+    return setFileStaging(current, false)
   }
   return "光标所在位置没有可切换的 Git 改动块。"
 }

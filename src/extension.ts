@@ -12,9 +12,10 @@ import { toggleGitIgnore } from "./commands/toggleGitIgnore.js"
 import { toggleGitSkipWorktree } from "./commands/toggleGitSkipWorktree.js"
 import { disposeGitProcesses } from "./node/gitProcess.js"
 import { emptyDiffScheme } from "./vscode/editorFile.js"
+import { clearPendingSaveConfirmation } from "./vscode/gitStaging.js"
 
 export function activate(context: vscode.ExtensionContext): void {
-  context.subscriptions.push({ dispose: disposeGitProcesses })
+  context.subscriptions.push({ dispose: disposeGitProcesses }, { dispose: clearPendingSaveConfirmation })
   context.subscriptions.push(
     vscode.commands.registerCommand("quickActions.toggleGitFileStaging", toggleGitFileStaging),
     vscode.commands.registerCommand("quickActions.toggleGitHunkStaging", toggleGitHunkStaging)
