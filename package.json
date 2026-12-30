@@ -178,6 +178,12 @@
     "configuration": {
       "title": "Quick Actions",
       "properties": {
+        "quickActions.gitStagingSaveConfirmationMs": {
+          "type": "integer",
+          "default": 3000,
+          "minimum": 0,
+          "description": "Git 暂存命令遇未保存编辑时，再次执行确认保存并继续的等待时间（毫秒）；设为 0 时禁用二次确认保存"
+        },
         "quickActions.trailingPunctuationCharacters": {
           "type": "string",
           "default": "。！？.!?",

@@ -3,7 +3,7 @@ import { Status, type GitAPI } from "../node/gitApi.js"
 import { readGitFileState, type GitFileState } from "../node/gitFileState.js"
 import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine } from "../node/gitPatch.js"
 import { enqueueGitWrite } from "../node/gitProcess.js"
-import { SaveConfirmationGate } from "../node/saveConfirmation.js"
+import { formatSaveConfirmationWindow, resolveSaveConfirmationWindowMs, SaveConfirmationGate } from "../node/saveConfirmation.js"
 import { findUnsavedDocument, hasUnsavedChanges, type EditorFileContext, type EditorVersion } from "./editorFile.js"
 import { getGitApi } from "./gitExtension.js"
 
@@ -65,6 +65,10 @@ export async function runGitStaging(editor: EditorFileContext | undefined, actio
   })
 }
 
+function getSaveConfirmationWindowMs(): number {
+  return resolveSaveConfirmationWindowMs(vscode.workspace.getConfiguration("quickActions").get("gitStagingSaveConfirmationMs"))
+}
+
 async function confirmAndSaveDirtyDocument(command: StagingCommand, context: StagingContext): Promise<{ context: StagingContext } | { message: string }> {
   const dirtyDocument = findUnsavedDocument(context.uri)
   if (!dirtyDocument) {
@@ -72,14 +76,26 @@ async function confirmAndSaveDirtyDocument(command: StagingCommand, context: Sta
     return { context }
   }
 
-  const confirmed = saveConfirmation.confirmOrArm({
-    command,
-    uri: context.uri.toString(),
-    version: dirtyDocument.version
-  })
-  if (!confirmed) {
+  const windowMs = getSaveConfirmationWindowMs()
+  if (windowMs === 0) {
+    saveConfirmation.clear()
     return {
-      message: command === "file" ? "当前文件有未保存编辑，3 秒内再次执行将保存并暂存。" : "当前文件有未保存编辑，3 秒内再次执行将保存并切换 Git 块暂存状态。"
+      message: command === "file" ? "当前文件有未保存编辑，请先保存后再暂存。" : "当前文件有未保存编辑，请先保存后再切换 Git 块暂存状态。"
+    }
+  }
+
+  const confirmed = saveConfirmation.confirmOrArm(
+    {
+      command,
+      uri: context.uri.toString(),
+      version: dirtyDocument.version
+    },
+    windowMs
+  )
+  if (!confirmed) {
+    const duration = formatSaveConfirmationWindow(windowMs)
+    return {
+      message: command === "file" ? `当前文件有未保存编辑，${duration}内再次执行将保存并暂存。` : `当前文件有未保存编辑，${duration}内再次执行将保存并切换 Git 块暂存状态。`
     }
   }
 

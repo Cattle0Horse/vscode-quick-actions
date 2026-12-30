@@ -249,6 +249,32 @@ export async function testToggleGitStaging(root: string, api: GitAPI, cases: str
   assert.equal(dirtyNoDiff.document.isDirty, false)
   await check(changed(5), changed(5), "toggle-file-confirmed-save-matching-index-does-not-unstage")
 
+  // User setting quickActions.gitStagingSaveConfirmationMs: 0 disables confirmation, custom ms governs expiry.
+  const stagingConfig = vscode.workspace.getConfiguration("quickActions")
+  try {
+    await stagingConfig.update("gitStagingSaveConfirmationMs", 0, vscode.ConfigurationTarget.Global)
+    await prepare(base)
+    const dirtyDisabled = await show(source, 5)
+    await vscode.commands.executeCommand("workbench.action.files.revert")
+    assert.equal(dirtyDisabled.document.getText(), base)
+    await dirtyDisabled.edit((edit) => edit.replace(new vscode.Range(5, 0, 5, "fixture line 5".length), "changed line 5"))
+    await vscode.commands.executeCommand(fileCommand)
+    await vscode.commands.executeCommand(fileCommand)
+    await vscode.commands.executeCommand(hunkCommand)
+    await vscode.commands.executeCommand(hunkCommand)
+    assert.ok(dirtyDisabled.document.isDirty)
+    await check(base, base, "toggle-staging-confirmation-disabled-when-zero")
+
+    await stagingConfig.update("gitStagingSaveConfirmationMs", 150, vscode.ConfigurationTarget.Global)
+    await vscode.commands.executeCommand(fileCommand)
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    await vscode.commands.executeCommand(fileCommand)
+    assert.ok(dirtyDisabled.document.isDirty)
+    await check(base, base, "toggle-staging-respects-custom-confirmation-window")
+  } finally {
+    await stagingConfig.update("gitStagingSaveConfirmationMs", undefined, vscode.ConfigurationTarget.Global)
+  }
+
   await prepare(base, changed(5))
   const graph = vscode.Uri.file("file.json").with({
     scheme: "git-graph",
