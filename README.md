@@ -119,6 +119,19 @@
 }
 ```
 
+## 移除行尾结束标点
+
+在命令面板搜索 **Quick Actions**：
+
+| 命令 | 命令 ID |
+| --- | --- |
+| 移除当前行末尾结束标点 | `quickActions.removeLineTrailingPunctuation` |
+| 移除当前文件末尾结束标点 | `quickActions.removeFileTrailingPunctuation` |
+
+- 默认移除行尾连续出现的中英文句末标点 `。！？.!?`；可通过设置 `quickActions.trailingPunctuationCharacters` 自定义要识别的字符集合。
+- 跳过标点后的行尾空白并保留原有空白与换行符；行命令支持多光标及跨行选区覆盖的全部行（选区结束于下一行第 0 列时不计入该行），文件命令逐行处理整个文档并支持单步撤销。
+- 仅编辑当前聚焦的文本缓冲区，不自动保存；无匹配标点时不修改文档，只读视图会提示原因。
+
 ## 自定义快捷键
 
 在键盘快捷方式中搜索上述命令 ID，可为各命令分别绑定自己的按键。扩展不占用默认快捷键。例如为自动模式在 `keybindings.json` 中添加：

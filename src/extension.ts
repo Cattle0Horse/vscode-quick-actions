@@ -5,6 +5,7 @@ import { copyFilePath } from "./commands/copyFilePath.js"
 import { openGitDiff } from "./commands/openGitDiff.js"
 import { openDiffSourceFile } from "./commands/openDiffSourceFile.js"
 import { openRepositoryRoot } from "./commands/openRepositoryRoot.js"
+import { removeTrailingPunctuation } from "./commands/removeTrailingPunctuation.js"
 import { toggleGitExclude } from "./commands/toggleGitExclude.js"
 import { toggleGitFileStaging } from "./commands/toggleGitFileStaging.js"
 import { toggleGitHunkStaging } from "./commands/toggleGitHunkStaging.js"
@@ -29,6 +30,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("quickActions.toggleGitExclude", toggleGitExclude),
     vscode.commands.registerCommand("quickActions.toggleGitIgnore", toggleGitIgnore),
     vscode.commands.registerCommand("quickActions.toggleGitSkipWorktree", toggleGitSkipWorktree)
+  )
+  context.subscriptions.push(
+    vscode.commands.registerCommand("quickActions.removeLineTrailingPunctuation", () => removeTrailingPunctuation("line")),
+    vscode.commands.registerCommand("quickActions.removeFileTrailingPunctuation", () => removeTrailingPunctuation("file"))
   )
   context.subscriptions.push(
     vscode.commands.registerCommand("quickActions.copyCurrentFile", copyCurrentFile),

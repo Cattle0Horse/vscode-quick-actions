@@ -163,8 +163,28 @@
         "title": "打开当前文件 Git 差异（自动）",
         "category": "Quick Actions",
         "icon": "$(diff)"
+      },
+      {
+        "command": "quickActions.removeLineTrailingPunctuation",
+        "title": "移除当前行末尾结束标点",
+        "category": "Quick Actions"
+      },
+      {
+        "command": "quickActions.removeFileTrailingPunctuation",
+        "title": "移除当前文件末尾结束标点",
+        "category": "Quick Actions"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Quick Actions",
+      "properties": {
+        "quickActions.trailingPunctuationCharacters": {
+          "type": "string",
+          "default": "。！？.!?",
+          "description": "移除行尾结束标点命令识别的标点字符集合（按字符匹配）"
+        }
+      }
+    }
   },
   "dependencies": {
     "@crosscopy/clipboard": "0.3.6"

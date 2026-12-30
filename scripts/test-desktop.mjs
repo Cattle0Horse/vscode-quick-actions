@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises"
 import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron"
 import yauzl from "yauzl"
 
-const VALID_SUITES = new Set(["repo", "diff", "flags", "copy", "source", "staging"])
+const VALID_SUITES = new Set(["repo", "diff", "flags", "copy", "source", "staging", "edit"])
 
 function parseArgs(argv) {
   let packaged = false

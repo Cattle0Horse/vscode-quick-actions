@@ -8,10 +8,11 @@ import type { GitExtension } from "../../src/node/gitApi.js"
 import { testCopyCommands, testPackagedCopySmoke } from "./copyCommands.js"
 import { testOpenDiffSourceFile } from "./openDiffSourceFile.js"
 import { testOpenRepositoryRoot } from "./openRepositoryRoot.js"
+import { testRemoveTrailingPunctuation } from "./removeTrailingPunctuation.js"
 import { testToggleGitFileFlags } from "./toggleGitFileFlags.js"
 import { testToggleGitStaging } from "./toggleGitStaging.js"
 
-const ALL_SUITES = ["repo", "diff", "flags", "copy", "source", "staging"] as const
+const ALL_SUITES = ["repo", "diff", "flags", "copy", "source", "staging", "edit"] as const
 
 async function testOpenGitDiff(first: string, second: string, git: (directory: string, ...args: string[]) => string, cases: string[]): Promise<void> {
   const file = vscode.Uri.file(join(first, "sample.txt"))
@@ -233,6 +234,7 @@ export async function run(): Promise<void> {
     if (selected.has("copy")) await testCopyCommands(root, cases)
     if (selected.has("source")) await testOpenDiffSourceFile(root, api, cases)
     if (selected.has("staging")) await testToggleGitStaging(root, api, cases)
+    if (selected.has("edit")) await testRemoveTrailingPunctuation(root, cases)
   }
 
   const report = {

@@ -20,13 +20,18 @@ export type EditorFileContext = {
   position?: vscode.Position
 } & ({ kind: "text" | "nonText" | "embedded" | "commit" } | { kind: "textDiff" | "notebookDiff"; original: EditorResource; modified: EditorResource })
 
+export function getFocusedTextEditor(): vscode.TextEditor | undefined {
+  const group = vscode.window.tabGroups.activeTabGroup
+  const editor = vscode.window.activeTextEditor
+  return editor && (editor.viewColumn === undefined || editor.viewColumn === group.viewColumn) ? editor : undefined
+}
+
 export function getEditorFile(): EditorFileContext | undefined {
   const group = vscode.window.tabGroups.activeTabGroup
   const tab = group.activeTab
   if (!tab) return
 
-  const editor = vscode.window.activeTextEditor
-  const focused = editor && (editor.viewColumn === undefined || editor.viewColumn === group.viewColumn) ? editor : undefined
+  const focused = getFocusedTextEditor()
   const focusedUri = focused?.document.uri.toString()
   const { input } = tab
   if (input instanceof vscode.TabInputTextDiff || input instanceof vscode.TabInputNotebookDiff) {
