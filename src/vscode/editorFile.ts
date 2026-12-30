@@ -18,6 +18,7 @@ export interface EditorResource {
 export type EditorFileContext = {
   current: EditorResource
   position?: vscode.Position
+  selections?: readonly vscode.Selection[]
 } & ({ kind: "text" | "nonText" | "embedded" | "commit" } | { kind: "textDiff" | "notebookDiff"; original: EditorResource; modified: EditorResource })
 
 export function getFocusedTextEditor(): vscode.TextEditor | undefined {
@@ -38,16 +39,24 @@ export function getEditorFile(): EditorFileContext | undefined {
     const original = resolveResource(input.original)
     const modified = resolveResource(input.modified)
     const current = focusedUri === input.original.toString() ? original : modified
+    const isFocused = focusedUri === current.uri.toString()
     return {
       kind: input instanceof vscode.TabInputTextDiff ? "textDiff" : "notebookDiff",
       original,
       modified,
       current,
-      position: focusedUri === current.uri.toString() ? focused?.selection.active : undefined
+      position: isFocused ? focused?.selection.active : undefined,
+      selections: isFocused ? focused?.selections : undefined
     }
   }
   if (input instanceof vscode.TabInputText) {
-    return { kind: "text", current: resolveResource(input.uri), position: focusedUri === input.uri.toString() ? focused?.selection.active : undefined }
+    const isFocused = focusedUri === input.uri.toString()
+    return {
+      kind: "text",
+      current: resolveResource(input.uri),
+      position: isFocused ? focused?.selection.active : undefined,
+      selections: isFocused ? focused?.selections : undefined
+    }
   }
   if (input instanceof vscode.TabInputNotebook || input instanceof vscode.TabInputCustom) {
     return { kind: "nonText", current: resolveResource(input.uri) }
@@ -55,7 +64,7 @@ export function getEditorFile(): EditorFileContext | undefined {
   if (focused) {
     const current = resolveResource(focused.document.uri)
     // Commit and merge views expose the focused pane through the text editor API.
-    return { kind: current.version === "commit" ? "commit" : "embedded", current, position: focused.selection.active }
+    return { kind: current.version === "commit" ? "commit" : "embedded", current, position: focused.selection.active, selections: focused.selections }
   }
 }
 

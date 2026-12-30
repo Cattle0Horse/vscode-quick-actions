@@ -1,13 +1,17 @@
 import * as vscode from "vscode"
 import { Status, type GitAPI } from "../node/gitApi.js"
 import { readGitFileState, type GitFileState } from "../node/gitFileState.js"
-import { applyGitHunk, findGitHunk, getGitHunks, mapGitLine } from "../node/gitPatch.js"
+import { applyGitPatch, buildSelectedPatch, findGitHunk, getGitDiff, mapGitLine, mapGitLineRanges, resolveSelectedLineRanges, type GitLineRange } from "../node/gitPatch.js"
 import { enqueueGitWrite } from "../node/gitProcess.js"
 import { formatSaveConfirmationWindow, resolveSaveConfirmationWindowMs, SaveConfirmationGate } from "../node/saveConfirmation.js"
 import { findUnsavedDocument, hasUnsavedChanges, type EditorFileContext, type EditorVersion } from "./editorFile.js"
 import { getGitApi } from "./gitExtension.js"
 
-type HunkPosition = { version: Exclude<EditorVersion, "empty" | "commit">; line: number }
+type HunkPosition = {
+  version: Exclude<EditorVersion, "empty" | "commit">
+  line: number
+  selectedRanges?: GitLineRange[]
+}
 
 type StagingCommand = "file" | "hunk"
 
@@ -60,7 +64,8 @@ export async function runGitStaging(editor: EditorFileContext | undefined, actio
       if (version === "index") mode = "staged"
       if (version !== "working" && version !== "index") version = undefined
     }
-    const position = version && version !== "commit" && line !== undefined ? { version, line } : undefined
+    const selectedRanges = editor?.selections ? resolveSelectedLineRanges(editor.selections) : undefined
+    const position = version && version !== "commit" && line !== undefined ? { version, line, selectedRanges } : undefined
     return action({ ...file, api, gitPath: api.git.path, mode, position, focusedUri: editor?.current.uri.toString() }, hasUnsavedChanges(file.uri))
   })
 }
@@ -110,9 +115,13 @@ async function confirmAndSaveDirtyDocument(command: StagingCommand, context: Sta
 
   let position = context.position
   const activeEditor = vscode.window.activeTextEditor
-  // Re-read cursor line after save in case save participants (e.g., format-on-save) shifted lines.
+  // Re-read cursor line and selection ranges after save in case save participants (e.g., format-on-save) shifted lines.
   if (position && context.focusedUri && activeEditor?.document.uri.toString() === context.focusedUri) {
-    position = { ...position, line: activeEditor.selection.active.line + 1 }
+    position = {
+      ...position,
+      line: activeEditor.selection.active.line + 1,
+      selectedRanges: resolveSelectedLineRanges(activeEditor.selections)
+    }
   }
 
   return { context: { ...context, ...refreshed, position } }
@@ -142,6 +151,51 @@ async function setFileStaging({ working, staged, repository }: GitFileState, uns
   else await repository.add(paths)
 }
 
+async function toggleSelectedRanges(current: StagingContext, version: HunkPosition["version"], ranges: readonly GitLineRange[]): Promise<string | undefined> {
+  const { mode } = current
+  const needWorking = mode !== "staged" && Boolean(current.working)
+  const needStaged = mode !== "unstaged" && Boolean(current.staged)
+
+  if (version === "head") {
+    const [working, staged] = await Promise.all([needWorking ? getGitDiff(current, false) : undefined, needStaged ? getGitDiff(current, true) : undefined])
+    if (mode !== "staged" && working) {
+      const indexRanges = staged ? mapGitLineRanges(staged.hunks, ranges, false) : ranges
+      const patch = buildSelectedPatch(working, indexRanges, { selectingOriginal: true, reverse: false })
+      if (patch) {
+        await applyGitPatch(current, patch)
+        return
+      }
+    }
+    if (mode !== "unstaged" && staged) {
+      const patch = buildSelectedPatch(staged, ranges, { selectingOriginal: true, reverse: true })
+      if (patch) {
+        await applyGitPatch(current, patch)
+        return
+      }
+    }
+    return "选区范围内没有可切换的 Git 改动。"
+  }
+
+  const working = needWorking ? await getGitDiff(current, false) : undefined
+  if (mode !== "staged" && working) {
+    const patch = buildSelectedPatch(working, ranges, { selectingOriginal: version !== "working", reverse: false })
+    if (patch) {
+      await applyGitPatch(current, patch)
+      return
+    }
+  }
+  const staged = needStaged ? await getGitDiff(current, true) : undefined
+  if (mode !== "unstaged" && staged) {
+    const indexRanges = version === "working" && working ? mapGitLineRanges(working.hunks, ranges, true) : ranges
+    const patch = buildSelectedPatch(staged, indexRanges, { selectingOriginal: false, reverse: true })
+    if (patch) {
+      await applyGitPatch(current, patch)
+      return
+    }
+  }
+  return "选区范围内没有可切换的 Git 改动。"
+}
+
 export async function toggleHunkStaging(context: StagingContext, dirty: boolean): Promise<string | undefined> {
   if (!context.position) return "请在工作区文件、当前未暂存差异或已暂存文本视图中定位 Git 块。"
 
@@ -156,35 +210,42 @@ export async function toggleHunkStaging(context: StagingContext, dirty: boolean)
 
   const { mode, position } = current
   if (!position) return "请在工作区文件、当前未暂存差异或已暂存文本视图中定位 Git 块。"
-  const { version, line } = position
+  const { version, line, selectedRanges } = position
+  if (selectedRanges) {
+    return toggleSelectedRanges(current, version, selectedRanges)
+  }
 
   const needWorking = mode !== "staged" && Boolean(current.working) && current.working?.status !== Status.UNTRACKED
   const needStaged = mode !== "unstaged" && Boolean(current.staged)
   if (version === "head") {
-    const [working, staged] = await Promise.all([needWorking ? getGitHunks(current, false) : [], needStaged ? getGitHunks(current, true) : []])
-    const indexLine = mapGitLine(staged, line, false)
-    const workingHunk = mode !== "staged" ? findGitHunk(working, indexLine, true) : undefined
+    const [working, staged] = await Promise.all([needWorking ? getGitDiff(current, false) : undefined, needStaged ? getGitDiff(current, true) : undefined])
+    const workingHunks = working?.hunks ?? []
+    const stagedHunks = staged?.hunks ?? []
+    const indexLine = mapGitLine(stagedHunks, line, false)
+    const workingHunk = mode !== "staged" ? findGitHunk(workingHunks, indexLine, true) : undefined
     if (workingHunk) {
-      await applyGitHunk(current, workingHunk, false)
+      await applyGitPatch(current, workingHunk.getPatch(), false)
       return
     }
-    const stagedHunk = mode !== "unstaged" ? findGitHunk(staged, line, true) : undefined
+    const stagedHunk = mode !== "unstaged" ? findGitHunk(stagedHunks, line, true) : undefined
     if (stagedHunk) {
-      await applyGitHunk(current, stagedHunk, true)
+      await applyGitPatch(current, stagedHunk.getPatch(), true)
       return
     }
   } else {
-    const working = needWorking ? await getGitHunks(current, false) : []
-    const workingHunk = mode !== "staged" ? findGitHunk(working, line, version !== "working") : undefined
+    const working = needWorking ? await getGitDiff(current, false) : undefined
+    const workingHunks = working?.hunks ?? []
+    const workingHunk = mode !== "staged" ? findGitHunk(workingHunks, line, version !== "working") : undefined
     if (workingHunk) {
-      await applyGitHunk(current, workingHunk, false)
+      await applyGitPatch(current, workingHunk.getPatch(), false)
       return
     }
-    const staged = needStaged ? await getGitHunks(current, true) : []
-    const indexLine = version === "working" ? mapGitLine(working, line, true) : line
-    const stagedHunk = mode !== "unstaged" ? findGitHunk(staged, indexLine, false) : undefined
+    const staged = needStaged ? await getGitDiff(current, true) : undefined
+    const stagedHunks = staged?.hunks ?? []
+    const indexLine = version === "working" ? mapGitLine(workingHunks, line, true) : line
+    const stagedHunk = mode !== "unstaged" ? findGitHunk(stagedHunks, indexLine, false) : undefined
     if (stagedHunk) {
-      await applyGitHunk(current, stagedHunk, true)
+      await applyGitPatch(current, stagedHunk.getPatch(), true)
       return
     }
   }

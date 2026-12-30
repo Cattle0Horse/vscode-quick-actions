@@ -107,6 +107,74 @@ export async function testToggleGitStaging(root: string, api: GitAPI, cases: str
   await vscode.commands.executeCommand(hunkCommand)
   await check(base, changed(5, 30, 60), "toggle-hunk-clean-line-preserves-index")
 
+  // Selection-based partial staging and unstaging in ordinary view (equal replacement, col-0 exclusion, multi-cursor, mixed hunks).
+  await prepare(base, changed(5, 6, 7, 30, 60))
+  const selectEditor = await show(source, 5)
+  // Select lines 5..6 via col-0 end on line 7; line 7 must stay unstaged.
+  selectEditor.selection = new vscode.Selection(5, 0, 7, 0)
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(changed(5, 6), changed(5, 6, 7, 30, 60), "toggle-hunk-selection-stages-only-selected-lines-and-excludes-col0")
+  // Same selection now has no unstaged changes and unstages only lines 5..6.
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(base, changed(5, 6, 7, 30, 60), "toggle-hunk-selection-unstages-only-selected-lines")
+
+  // Multi-cursor selection stages non-contiguous lines inside one replacement hunk and a separate hunk.
+  selectEditor.selections = [new vscode.Selection(5, 0, 5, 4), new vscode.Selection(7, 0, 7, 4), new vscode.Selection(30, 0, 30, 4)]
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(changed(5, 7, 30), changed(5, 6, 7, 30, 60), "toggle-hunk-multi-selection-stages-selected-lines")
+
+  // Selection spanning both staged (5, 7, 30) and unstaged (6) lines first stages remaining unstaged (6), then unstages all in selection, preserving outside hunk 60.
+  selectEditor.selection = new vscode.Selection(5, 0, 31, 0)
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(changed(5, 6, 7, 30), changed(5, 6, 7, 30, 60), "toggle-hunk-mixed-selection-stages-unstaged-first")
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(base, changed(5, 6, 7, 30, 60), "toggle-hunk-selection-second-press-unstages-span")
+
+  // Clean selection preserves index.
+  selectEditor.selection = new vscode.Selection(15, 0, 20, 0)
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(base, changed(5, 6, 7, 30, 60), "toggle-hunk-clean-selection-preserves-index")
+
+  // Pure insertion partial selection in ordinary view and both sides of unstaged/staged diff.
+  const multiInsert = base.split("\n")
+  multiInsert.splice(5, 0, "ins A", "ins B", "ins C")
+  const multiInsertText = multiInsert.join("\n")
+  const onlyInsB = base.split("\n")
+  onlyInsB.splice(5, 0, "ins B")
+  const onlyInsBText = onlyInsB.join("\n")
+  await prepare(base, multiInsertText)
+  const insertEditor = await show(source, 6)
+  insertEditor.selection = new vscode.Selection(6, 0, 6, 5)
+  await vscode.commands.executeCommand(hunkCommand)
+  await check(onlyInsBText, multiInsertText, "toggle-hunk-selection-stages-single-inserted-line")
+
+  for (const side of ["Primary", "Secondary"] as const) {
+    await prepare(changed(60), changed(5, 6, 7, 30, 60))
+    await diff(false, side, 6)
+    vscode.window.activeTextEditor!.selection = new vscode.Selection(6, 0, 6, 5)
+    await vscode.commands.executeCommand(hunkCommand)
+    await check(changed(6, 60), changed(5, 6, 7, 30, 60), `toggle-hunk-selection-unstaged-diff-${side}`)
+
+    await prepare(changed(5, 6, 7, 30), changed(5, 6, 7, 30, 60))
+    await diff(true, side, 6)
+    vscode.window.activeTextEditor!.selection = new vscode.Selection(6, 0, 6, 5)
+    await vscode.commands.executeCommand(hunkCommand)
+    await check(changed(5, 7, 30), changed(5, 6, 7, 30, 60), `toggle-hunk-selection-staged-diff-${side}`)
+  }
+
+  // HEAD -> working diff Secondary side maps selection past staged insertion and unstages staged deletion cleanly.
+  {
+    const staged = "staged first\nstaged second\n" + base
+    const working = "staged first\nstaged second\n" + changed(30, 31)
+    await prepare(staged, working)
+    const left = api.toGitUri(source, "HEAD")
+    await vscode.commands.executeCommand("vscode.diff", left, source, "HEAD selection fixture", { preview: false })
+    await vscode.commands.executeCommand("workbench.action.compareEditor.focusSecondarySide")
+    vscode.window.activeTextEditor!.selection = new vscode.Selection(30, 0, 30, 5)
+    await vscode.commands.executeCommand(hunkCommand)
+    await check("staged first\nstaged second\n" + changed(30), working, "toggle-hunk-selection-head-diff-secondary-stages-selected-line")
+  }
+
   for (const side of ["Primary", "Secondary"] as const) {
     await prepare(changed(60), changed(5, 30, 60))
     await diff(false, side)
@@ -222,6 +290,23 @@ export async function testToggleGitStaging(root: string, api: GitAPI, cases: str
   assert.equal(dirtyHunk.document.isDirty, false)
   await check(changed(5), changed(5, 30, 60), "toggle-hunk-second-press-saves-and-stages-cursor-hunk")
 
+  // Double-invoking with a non-empty selection saves and stages only the selected line inside a multi-line hunk.
+  await prepare(base)
+  const dirtySelected = await show(source, 5)
+  await vscode.commands.executeCommand("workbench.action.files.revert")
+  assert.equal(dirtySelected.document.getText(), base)
+  await dirtySelected.edit((edit) => {
+    edit.replace(new vscode.Range(5, 0, 5, "fixture line 5".length), "changed line 5")
+    edit.replace(new vscode.Range(6, 0, 6, "fixture line 6".length), "changed line 6")
+  })
+  dirtySelected.selection = new vscode.Selection(5, 0, 5, 5)
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.ok(dirtySelected.document.isDirty)
+  await check(base, base, "toggle-hunk-selection-first-press-arms-without-saving")
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.equal(dirtySelected.document.isDirty, false)
+  await check(changed(5), changed(5, 6), "toggle-hunk-selection-second-press-saves-and-stages-selected-line")
+
   // Double-invoking file staging within 3s on a dirty buffer saves and stages the file.
   await prepare(base)
   const dirtyFile = await show(source, 5)
@@ -292,17 +377,33 @@ export async function testToggleGitStaging(root: string, api: GitAPI, cases: str
 
   await prepare(base)
   const added = vscode.Uri.file(join(repo, "新增 staged.txt"))
-  await writeFile(added.fsPath, "new text\n")
+  await writeFile(added.fsPath, "new line 1\nnew line 2\nnew line 3\n")
+  const addedEditor = await show(added, 1)
+  addedEditor.selection = new vscode.Selection(1, 0, 2, 0)
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.equal(index(added), "new line 2\n")
+  assert.equal(await readFile(added.fsPath, "utf8"), "new line 1\nnew line 2\nnew line 3\n")
+  cases.push("toggle-hunk-selection-stages-partial-untracked-file")
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.equal(git("ls-files", "--", added.fsPath), "")
+  cases.push("toggle-hunk-selection-unstages-partial-untracked-file-back-to-untracked")
+
   await show(added, 0)
   await vscode.commands.executeCommand(hunkCommand)
-  assert.equal(index(added), "new text\n")
+  assert.equal(index(added), "new line 1\nnew line 2\nnew line 3\n")
   cases.push("toggle-hunk-stages-untracked-unicode-file")
   await repository.status()
   await vscode.commands.executeCommand("git.openChange", added)
   assert.ok(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputText)
+  vscode.window.activeTextEditor!.selection = new vscode.Selection(1, 0, 1, 5)
+  await vscode.commands.executeCommand(hunkCommand)
+  assert.equal(index(added), "new line 1\nnew line 3\n")
+  assert.equal(await readFile(added.fsPath, "utf8"), "new line 1\nnew line 2\nnew line 3\n")
+  cases.push("toggle-hunk-selection-unstages-partial-native-added-single-text-view")
+  vscode.window.activeTextEditor!.selection = new vscode.Selection(0, 0, 0, 0)
   await vscode.commands.executeCommand(hunkCommand)
   assert.equal(git("ls-files", "--", added.fsPath), "")
-  assert.equal(await readFile(added.fsPath, "utf8"), "new text\n")
+  assert.equal(await readFile(added.fsPath, "utf8"), "new line 1\nnew line 2\nnew line 3\n")
   cases.push("toggle-hunk-unstages-native-added-single-text-view")
   await show(added, 0)
   await vscode.commands.executeCommand(fileCommand)
