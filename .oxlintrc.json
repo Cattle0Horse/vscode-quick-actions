@@ -28,5 +28,5 @@
       }
     ]
   },
-  "ignorePatterns": ["node_modules/**", "dist/**", "artifacts/**", ".vscode-test/**", "fixtures/**"]
+  "ignorePatterns": ["node_modules/**", "dist/**", "artifacts/**", ".vscode-test/**"]
 }

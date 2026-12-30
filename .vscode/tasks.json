@@ -5,7 +5,7 @@
       "label": "watch",
       "type": "process",
       "command": "node",
-      "args": ["tools/build.mjs", "--watch"],
+      "args": ["scripts/build.mjs", "--watch"],
       "isBackground": true,
       "problemMatcher": {
         "owner": "esbuild",
@@ -19,7 +19,7 @@
       "label": "desktop-host",
       "type": "process",
       "command": "node",
-      "args": ["tools/test-desktop.mjs", "--interactive"],
+      "args": ["scripts/test-desktop.mjs", "--interactive"],
       "dependsOn": "watch",
       "isBackground": true,
       "problemMatcher": {

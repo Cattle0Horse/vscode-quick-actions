@@ -8,7 +8,7 @@ fi
 
 # Copy only product, test, build, and check inputs into a writable container workspace.
 rm -rf /work/* /work/.[!.]* /work/..?* 2>/dev/null || true
-for entry in package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json .oxfmtrc.json .oxlintrc.json README.md LICENSE.txt resources src tests tools; do
+for entry in package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json .oxfmtrc.json .oxlintrc.json README.md LICENSE.txt resources src tests scripts; do
   if [ -e "/src/$entry" ]; then
     cp -a "/src/$entry" "/work/$entry"
   fi
@@ -54,12 +54,12 @@ for arg in "$@"; do
   fi
 done
 
-node tools/build.mjs --tests
+node scripts/build.mjs --tests
 if [ "$mode" = "package" ]; then
   pnpm package
 fi
 
-run_with_dbus node tools/test-desktop.mjs "${desktop_args[@]}"
+run_with_dbus node scripts/test-desktop.mjs "${desktop_args[@]}"
 
 if [ -d /out ] && [ -w /out ]; then
   for report in /work/artifacts/*-desktop.json; do
